@@ -1100,6 +1100,11 @@ public class DesignSurface : ContainerControl
         // Render all child controls (the designed controls)
         base.Render(g);
 
+        // Draw a fine dashed outline on unselected panel-type controls that paint no
+        // natural border, so they stay visible on the surface even when their
+        // background matches the form's.
+        DrawUnselectedPanelBorders(g);
+
         // Draw selection chrome (handles + border) on selected controls
         DrawSelectionChrome(g);
 
@@ -1300,6 +1305,57 @@ public class DesignSurface : ContainerControl
             g.DrawString(labels[i], theme.DefaultFont, textColor, rowRect.X + 8, rowRect.Y + 4);
         }
     }
+
+    /// <summary>
+    /// Draws a fine dashed outline around unselected panel-type controls that do not paint
+    /// a natural border themselves (<see cref="Panel"/>/<see cref="SplitPanel"/> with
+    /// <see cref="BorderStyle.None"/>, <see cref="FlowLayoutPanel"/>,
+    /// <see cref="TableLayoutPanel"/>). This makes such containers recognizable on the
+    /// design surface even when their background color equals the form's background.
+    /// Selected controls are skipped because the selection chrome already marks them.
+    /// </summary>
+    /// <param name="g">The graphics to draw on.</param>
+    private void DrawUnselectedPanelBorders(Graphics g)
+    {
+        var borderColor = Color.FromArgb(160, 130, 130, 130);
+        var dashPattern = new[] { 2f, 2f };
+
+        foreach (var item in _designItems)
+        {
+            if (item.Selected) continue;
+            if (!item.Control.Visible) continue;
+            if (!IsBorderlessPanel(item.Control)) continue;
+
+            // Bounds are expressed in the control's parent coordinate space, but the
+            // outline is drawn in this surface's space, so convert the top-left to
+            // surface coordinates (correct for panels nested in other containers).
+            var origin = this.PointToClient(item.Control.PointToScreen(Point.Empty));
+            int x = origin.X;
+            int y = origin.Y;
+            int w = item.Control.Width;
+            int h = item.Control.Height;
+
+            g.DrawLine(borderColor, x, y, x + w, y, 1, dashPattern);
+            g.DrawLine(borderColor, x + w, y, x + w, y + h, 1, dashPattern);
+            g.DrawLine(borderColor, x + w, y + h, x, y + h, 1, dashPattern);
+            g.DrawLine(borderColor, x, y + h, x, y, 1, dashPattern);
+        }
+    }
+
+    /// <summary>
+    /// Determines whether the given control is a panel-type container that renders no
+    /// visible outer border in its current configuration.
+    /// </summary>
+    /// <param name="control">The control to inspect.</param>
+    /// <returns><see langword="true"/> if the control is a borderless panel-type container.</returns>
+    private static bool IsBorderlessPanel(Control control) => control switch
+    {
+        Panel panel => panel.BorderStyle == BorderStyle.None,
+        SplitPanel splitPanel => splitPanel.BorderStyle == BorderStyle.None,
+        FlowLayoutPanel => true,
+        TableLayoutPanel => true,
+        _ => false
+    };
 
     private void DrawSelectionChrome(Graphics g)
     {
