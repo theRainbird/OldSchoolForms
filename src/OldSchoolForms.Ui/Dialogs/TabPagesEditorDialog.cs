@@ -5,6 +5,7 @@ using OldSchoolForms.Ui.Controls.Advanced;
 using OldSchoolForms.Ui.Controls.Basic;
 using OldSchoolForms.Ui.Controls.Containers;
 using OldSchoolForms.Ui.Core;
+using OldSchoolForms.Ui.Resources;
 using Graphics = OldSchoolForms.Ui.Rendering.Graphics;
 
 namespace OldSchoolForms.Ui.Dialogs
@@ -88,26 +89,24 @@ namespace OldSchoolForms.Ui.Dialogs
 
             PopulateGrid();
 
-            Controls.Add(_grid!);
-
             var toolStrip = new ToolStrip
             {
-                Dock = DockStyle.Bottom,
+                Dock = DockStyle.Top,
                 Height = 30
             };
 
-            var btnAdd = new ToolStripButton(LangRes.GetString("TabPagesDialog_Add"));
+            var btnAdd = new ToolStripButton(LangRes.GetString("TabPagesDialog_Add"), Icons.AddCircle16);
             btnAdd.Click += (_, _) => AddRow();
 
-            var btnDelete = new ToolStripButton(LangRes.GetString("TabPagesDialog_Delete"));
+            var btnDelete = new ToolStripButton(LangRes.GetString("TabPagesDialog_Delete"), Icons.Trash);
             btnDelete.Click += (_, _) => DeleteSelectedRow();
 
             var separator = new ToolStripSeparator();
 
-            var btnOk = new ToolStripButton(LangRes.GetString("TabPagesDialog_Ok"));
+            var btnOk = new ToolStripButton(LangRes.GetString("TabPagesDialog_Ok"), Icons.CheckmarkCircle16);
             btnOk.Click += (_, _) => CloseDialog(true);
 
-            var btnCancel = new ToolStripButton(LangRes.GetString("TabPagesDialog_Cancel"));
+            var btnCancel = new ToolStripButton(LangRes.GetString("TabPagesDialog_Cancel"), Icons.DismissCircle16);
             btnCancel.Click += (_, _) => CloseDialog(false);
 
             toolStrip.Items.Add(btnAdd);
@@ -116,7 +115,9 @@ namespace OldSchoolForms.Ui.Dialogs
             toolStrip.Items.Add(btnOk);
             toolStrip.Items.Add(btnCancel);
 
+            // The toolbar is docked first so it claims the top edge; the grid fills the rest.
             Controls.Add(toolStrip);
+            Controls.Add(_grid!);
         }
 
         private void PopulateGrid()
