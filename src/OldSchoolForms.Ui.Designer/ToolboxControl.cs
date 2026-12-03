@@ -48,13 +48,23 @@ public class ToolboxControl : Panel
     internal readonly ScrollBarEngine _vScrollBar = new();
 
     private const int HeaderHeight = 24;
-    private const int SearchAreaHeight = 26;
+    private const int SearchAreaHeight = 22;
     private const int ItemHeight = 26;
     private const int CategoryGap = 20;
     private const int ScrollBarWidth = ScrollBarEngine.DefaultScrollBarSize;
     private const int IconSize = 16;
 
     private static int ContentTop => HeaderHeight + SearchAreaHeight;
+
+    /// <summary>
+    /// Gets the layout area for child controls. The toolbox paints its own header band, so the
+    /// child layout area starts below <see cref="HeaderHeight"/>. This keeps the docked search
+    /// box directly under the header instead of overlapping it, as the base <see cref="Panel"/>
+    /// layout area ignores padding.
+    /// </summary>
+    /// <returns>The layout area in the control's local coordinates.</returns>
+    protected override Rectangle GetChildLayoutArea() =>
+        new Rectangle(0, HeaderHeight, Math.Max(0, Width), Math.Max(0, Height - HeaderHeight));
 
     /// <summary>
     /// Raised when the user starts dragging a toolbox item.
@@ -86,7 +96,7 @@ public class ToolboxControl : Panel
 
         Padding = new Padding(0, HeaderHeight, ScrollBarWidth, 0);
         _searchBox.Dock = DockStyle.Top;
-        _searchBox.Height = 22;
+        _searchBox.Height = SearchAreaHeight;
         _searchBox.TextChanged += (_, _) =>
         {
             BuildFilteredList();
@@ -136,7 +146,7 @@ public class ToolboxControl : Panel
 
     private int ContentHeight()
     {
-        int height = ContentTop + 4;
+        int height = ContentTop;
         string? currentCat = null;
         foreach (var item in _filteredItems)
         {
@@ -200,7 +210,7 @@ public class ToolboxControl : Panel
     private List<(int y, int height, ToolboxItem? item, bool isHeader, string category)> BuildLayout()
     {
         var layout = new List<(int y, int height, ToolboxItem? item, bool isHeader, string category)>();
-        int y = ContentTop + 4;
+        int y = ContentTop;
         string? currentCat = null;
 
         foreach (var item in _filteredItems)
