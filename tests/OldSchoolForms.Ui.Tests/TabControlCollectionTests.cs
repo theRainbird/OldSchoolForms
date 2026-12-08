@@ -142,3 +142,59 @@ public class TabControlCollectionTests
         Assert.Equal(1, tab.SelectedIndex);
     }
 }
+
+/// <summary>
+/// Tests for the optional <see cref="TabControl.TabsClosable"/> feature: by default the
+/// tab pages are not closable, so no close glyph is drawn, no space is reserved for it and
+/// the close button is not hit-testable. Enabling it restores the browser-style close (X)
+/// behaviour and raises <see cref="TabControl.TabCloseRequested"/>.
+/// </summary>
+public class TabControlClosableTests
+{
+    [Fact]
+    public void TabsClosable_DefaultsToFalse()
+    {
+        var tab = new TabControl();
+
+        Assert.False(tab.TabsClosable);
+    }
+
+    [Fact]
+    public void TabsClosable_False_ClickOnCloseArea_SelectsTabInsteadOfClosing()
+    {
+        var tab = new TabControl { Size = new Size(400, 200) };
+        tab.AddTabPage(new TabPage { Text = "Alpha" });
+        tab.AddTabPage(new TabPage { Text = "Beta" });
+        tab.SelectedIndex = 1;
+
+        TabPage? closed = null;
+        tab.TabCloseRequested += (s, p) => closed = p;
+
+        var closeBounds = tab.GetTabCloseButtonBounds(0);
+        tab.DesignerMouseDown(new MouseEventArgs(MouseButtons.Left, 1,
+            closeBounds.X + closeBounds.Width / 2, closeBounds.Y + closeBounds.Height / 2, 0));
+
+        Assert.Null(closed);
+        Assert.Equal(0, tab.SelectedIndex);
+    }
+
+    [Fact]
+    public void TabsClosable_True_ClickOnCloseArea_RaisesTabCloseRequested()
+    {
+        var tab = new TabControl { Size = new Size(400, 200), TabsClosable = true };
+        tab.AddTabPage(new TabPage { Text = "Alpha" });
+        tab.AddTabPage(new TabPage { Text = "Beta" });
+        tab.SelectedIndex = 1;
+
+        TabPage? closed = null;
+        tab.TabCloseRequested += (s, p) => closed = p;
+
+        var closeBounds = tab.GetTabCloseButtonBounds(0);
+        tab.DesignerMouseDown(new MouseEventArgs(MouseButtons.Left, 1,
+            closeBounds.X + closeBounds.Width / 2, closeBounds.Y + closeBounds.Height / 2, 0));
+
+        Assert.NotNull(closed);
+        Assert.Same(tab.TabPages[0], closed);
+        Assert.Equal(1, tab.SelectedIndex);
+    }
+}

@@ -36,7 +36,7 @@ public class TabCloseTests
         var loader = new RuntimeLayoutLoader { I18n = i18n };
         var manifest = AppManifest.Load(source);
         var registry = new ModuleRegistry(manifest.Modules);
-        var tabs = new TabControl();
+        var tabs = new TabControl { TabsClosable = true };
         var shellForm = new JsForm(engine, new Form());
         var host = new HostServices(source, manifest.Name, manifest.Version) { I18n = i18n };
         var moduleHost = new ModuleHost(source, engine, loader, registry, tabs, shellForm, host);
@@ -82,7 +82,7 @@ public class TabCloseTests
     [Fact]
     public void CloseButtonOnUnselectedTab_DoesNotChangeSelection()
     {
-        var tabs = new TabControl();
+        var tabs = new TabControl { TabsClosable = true };
         tabs.AddTabPage(new TabPage { Text = "A" });
         tabs.AddTabPage(new TabPage { Text = "B" });
         tabs.SelectedIndex = 1;

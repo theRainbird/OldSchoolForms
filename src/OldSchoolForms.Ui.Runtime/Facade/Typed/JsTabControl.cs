@@ -62,6 +62,16 @@ public class JsTabControl : JsControl
     }
 
     /// <summary>
+    /// Gets or sets whether the tab pages can be closed by the user via the close (X)
+    /// glyph in each tab header. Mirrors <see cref="TabControl.TabsClosable"/>.
+    /// </summary>
+    public bool TabsClosable
+    {
+        get => TabControl.TabsClosable;
+        set => TabControl.TabsClosable = value;
+    }
+
+    /// <summary>
     /// Creates a new tab page with the given caption and appends it.
     /// </summary>
     /// <param name="title">The tab caption.</param>

@@ -40,6 +40,21 @@ public class PropertyGridEditorTests
     }
 
     [Fact]
+    public void PropertyService_ExposesTabsClosableAsEditableBool()
+    {
+        var service = new PropertyService();
+        var tab = new TabControl();
+
+        var descriptor = service.GetProperties(tab)
+            .FirstOrDefault(p => p.Name == nameof(TabControl.TabsClosable));
+
+        Assert.NotNull(descriptor);
+        Assert.Equal(typeof(bool), descriptor!.PropertyType);
+        Assert.False(descriptor.IsReadOnly);
+        Assert.Null(descriptor.Editor);
+    }
+
+    [Fact]
     public void TabPagesEditor_MatchesTabPagesProperty_Only()
     {
         var editor = new TabPagesEditor();

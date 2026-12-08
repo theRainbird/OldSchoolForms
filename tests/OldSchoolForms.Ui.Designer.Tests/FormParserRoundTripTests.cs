@@ -1,5 +1,6 @@
 using System.Linq;
 using OldSchoolForms.Ui.Core;
+using OldSchoolForms.Ui.Controls.Advanced;
 using OldSchoolForms.Ui.Controls.Basic;
 using OldSchoolForms.Ui.Controls.Containers;
 using OldSchoolForms.Ui.Designer;
@@ -54,8 +55,25 @@ public class FormParserRoundTripTests
     }
 
     [Fact]
-    public void Parse_GeneratedForm_NestedControlIsSelectable()
+    public void TabsClosable_RoundTripsThroughCodeGenerationAndParsing()
     {
+        var surface = new DesignSurface { SnapToGrid = false };
+        var tabs = new TabControl { Name = "tabs1", Size = new Size(300, 200), TabsClosable = true };
+        surface.AddControl(tabs, new Point(20, 20));
+        tabs.AddTabPage(new TabPage { Text = "A" });
+
+        string code = new CodeGenerator(surface).Generate("Demo", "MainForm");
+        Assert.Contains("TabsClosable = true", code);
+
+        var loaded = new DesignSurface { SnapToGrid = false };
+        new FormParser().Parse(code, loaded);
+
+        var reloaded = loaded.Items.Select(i => i.Control).OfType<TabControl>().Single();
+        Assert.True(reloaded.TabsClosable);
+    }
+
+    [Fact]
+    public void Parse_GeneratedForm_NestedControlIsSelectable()    {
         string code = BuildGeneratedForm();
 
         var loaded = new DesignSurface { SnapToGrid = false };

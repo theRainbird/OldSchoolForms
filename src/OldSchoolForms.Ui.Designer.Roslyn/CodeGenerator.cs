@@ -161,6 +161,9 @@ public class CodeGenerator
             if (control is TableLayoutPanel table)
                 GenerateTableLayoutStyles(sb, bodyIndent, table, fieldName);
 
+            if (control is TabControl tabControl && tabControl.TabsClosable)
+                sb.AppendLine($"{bodyIndent}{fieldName}.TabsClosable = true;");
+
             GenerateEventWiring(sb, bodyIndent, control, fieldName, handlerStubs);
         }
 

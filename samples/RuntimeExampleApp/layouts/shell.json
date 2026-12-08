@@ -62,7 +62,7 @@
     {
       "type": "TabControl",
       "name": "contentTabs",
-      "props": { "dock": "Fill" }
+      "props": { "dock": "Fill", "tabsClosable": true }
     }
   ]
 }

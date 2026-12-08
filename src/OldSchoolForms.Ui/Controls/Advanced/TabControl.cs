@@ -23,6 +23,7 @@ public class TabControl : ContainerControl
     private const float CloseGlyphThickness = 1.5f;
     private const int CloseRightInset = 2;
     private int _hoveredCloseTab = -1;
+    private bool _tabsClosable;
     private bool _showOverflowButton;
     private bool _overflowDroppedDown;
     private int _overflowHoveredIndex = -1;
@@ -246,7 +247,7 @@ public class TabControl : ContainerControl
     private bool TryHitCloseButton(Point point, out int tabIndex)
     {
         tabIndex = -1;
-        if (_tabPages.Count == 0)
+        if (!TabsClosable || _tabPages.Count == 0)
             return false;
 
         var (tabPositions, tabWidths, visibleCount) = CalculateTabLayout();
@@ -313,6 +314,30 @@ public class TabControl : ContainerControl
         }
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the user can close the tab pages of this
+    /// control through a close (X) glyph in each tab header. When <see langword="false"/>
+    /// (the default), no close glyph is drawn, no horizontal space is reserved for it, and
+    /// the close button is not hit-testable, so clicking a tab only selects it. When
+    /// <see langword="true"/>, the glyph is rendered right-aligned in every tab and a click
+    /// on it raises <see cref="TabCloseRequested"/>.
+    /// </summary>
+    [System.ComponentModel.Category("Appearance")]
+    [System.ComponentModel.Description("Bestimmt, ob die Seiten über ein Schließen-Symbol schließbar sind.")]
+    public bool TabsClosable
+    {
+        get => _tabsClosable;
+        set
+        {
+            if (_tabsClosable != value)
+            {
+                _tabsClosable = value;
+                _hoveredCloseTab = -1;
+                Invalidate();
+            }
+        }
+    }
+
     private (int[] positions, int[] widths, int visibleCount) CalculateTabLayout()
     {
         if (_tabPages.Count == 0)
@@ -326,6 +351,7 @@ public class TabControl : ContainerControl
         const int horizontalPadding = 16;
         const int minTabWidth = 40;
         float zoom = EffectiveZoom;
+        int closeReserve = TabsClosable ? CloseButtonHitWidth : 0;
 
         var widths = new int[_tabPages.Count];
         int totalAllWidth = 0;
@@ -334,7 +360,7 @@ public class TabControl : ContainerControl
             var text = _tabPages[i].Text;
             var measured = CoordinateTransform.MeasureText(text, EffectiveFont, zoom);
             var textLogicalWidth = measured.width / Math.Max(zoom, 0.001f);
-            widths[i] = Math.Max((int)(textLogicalWidth + horizontalPadding + CloseButtonHitWidth), minTabWidth);
+            widths[i] = Math.Max((int)(textLogicalWidth + horizontalPadding + closeReserve), minTabWidth);
             totalAllWidth += widths[i];
         }
 
@@ -468,27 +494,31 @@ public class TabControl : ContainerControl
             }
 
             // Draw the close (X) button, right-aligned within the tab (browser-style:
-            // a plain dark-gray glyph without a circle base)
-            var closeBounds = GetCloseButtonBounds(i, tabPositions, tabWidths);
-            var glyphColor = i == _hoveredCloseTab ? theme.TabCloseGlyphHover : theme.TabCloseGlyph;
-            if (i == _hoveredCloseTab)
+            // a plain dark-gray glyph without a circle base). Only when the tabs are
+            // closable; otherwise no glyph is drawn and no space was reserved for it.
+            if (TabsClosable)
             {
-                var hoverColor = Color.FromArgb(40, glyphColor.R, glyphColor.G, glyphColor.B);
-                var hoverX = closeBounds.X + (CloseButtonHitWidth - CloseHoverSize - CloseRightInset) / 2;
-                var hoverY = (tabHeaderHeight - CloseHoverSize) / 2;
-                g.FillEllipse(hoverColor, hoverX, hoverY, CloseHoverSize, CloseHoverSize);
-            }
+                var closeBounds = GetCloseButtonBounds(i, tabPositions, tabWidths);
+                var glyphColor = i == _hoveredCloseTab ? theme.TabCloseGlyphHover : theme.TabCloseGlyph;
+                if (i == _hoveredCloseTab)
+                {
+                    var hoverColor = Color.FromArgb(40, glyphColor.R, glyphColor.G, glyphColor.B);
+                    var hoverX = closeBounds.X + (CloseButtonHitWidth - CloseHoverSize - CloseRightInset) / 2;
+                    var hoverY = (tabHeaderHeight - CloseHoverSize) / 2;
+                    g.FillEllipse(hoverColor, hoverX, hoverY, CloseHoverSize, CloseHoverSize);
+                }
 
-            var glyphCenterX = closeBounds.X + (CloseButtonHitWidth - CloseRightInset) / 2f;
-            var glyphCenterY = tabHeaderHeight / 2f;
-            g.DrawLine(glyphColor,
-                glyphCenterX - CloseGlyphArm, glyphCenterY - CloseGlyphArm,
-                glyphCenterX + CloseGlyphArm, glyphCenterY + CloseGlyphArm,
-                CloseGlyphThickness);
-            g.DrawLine(glyphColor,
-                glyphCenterX - CloseGlyphArm, glyphCenterY + CloseGlyphArm,
-                glyphCenterX + CloseGlyphArm, glyphCenterY - CloseGlyphArm,
-                CloseGlyphThickness);
+                var glyphCenterX = closeBounds.X + (CloseButtonHitWidth - CloseRightInset) / 2f;
+                var glyphCenterY = tabHeaderHeight / 2f;
+                g.DrawLine(glyphColor,
+                    glyphCenterX - CloseGlyphArm, glyphCenterY - CloseGlyphArm,
+                    glyphCenterX + CloseGlyphArm, glyphCenterY + CloseGlyphArm,
+                    CloseGlyphThickness);
+                g.DrawLine(glyphColor,
+                    glyphCenterX - CloseGlyphArm, glyphCenterY + CloseGlyphArm,
+                    glyphCenterX + CloseGlyphArm, glyphCenterY - CloseGlyphArm,
+                    CloseGlyphThickness);
+            }
 
             // Vertical separator between tabs (except after last tab)
             if (i < _firstVisibleTab + visibleCount - 1)

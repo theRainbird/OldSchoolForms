@@ -151,6 +151,40 @@ public class JsonLayoutRoundTripTests
     }
 
     [Fact]
+    public void RoundTrip_PreservesTabsClosable()
+    {
+        var surface = new DesignSurface { SnapToGrid = false };
+        surface.BeginDesignForm();
+        var tabs = new TabControl { Name = "tabs1", Size = new Size(300, 200), TabsClosable = true };
+        surface.AddControl(tabs, new Point(20, 20));
+        tabs.AddTabPage(new TabPage { Text = "A" });
+
+        var service = new JsonDocumentService();
+        string json = service.SaveToJson(surface);
+        Assert.Contains("tabsClosable", json);
+
+        var loaded = new DesignSurface { SnapToGrid = false };
+        service.LoadFromJson(loaded, json);
+
+        var reloaded = loaded.Items.Select(i => i.Control).OfType<TabControl>().Single();
+        Assert.True(reloaded.TabsClosable);
+    }
+
+    [Fact]
+    public void SaveToJson_TabsClosableDefaultFalse_OmitsKey()
+    {
+        var surface = new DesignSurface { SnapToGrid = false };
+        surface.BeginDesignForm();
+        var tabs = new TabControl { Name = "tabs1", Size = new Size(300, 200) };
+        surface.AddControl(tabs, new Point(20, 20));
+
+        var service = new JsonDocumentService();
+        string json = service.SaveToJson(surface);
+
+        Assert.DoesNotContain("tabsClosable", json);
+    }
+
+    [Fact]
     public void RoundTrip_PreservesDataGridViewColumns()
     {
         var surface = BuildRichSurface();
