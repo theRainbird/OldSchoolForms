@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.InteropServices;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
@@ -223,7 +224,13 @@ public class SkiaRenderer : IDisposable
     }
 
     /// <summary>
-    /// Draws a rectangle outline with the specified line width.
+    /// Draws a rectangle outline with the specified line width. When the line
+    /// width is (close to) a whole number of pixels and the rectangle is large
+    /// enough, the stroke path is snapped so the outline covers exactly
+    /// <paramref name="lineWidth"/> whole device pixels instead of bleeding
+    /// half-pixel coverage across two pixel rows; this keeps thin control
+    /// borders crisp. Fractional line widths (e.g. from UI zoom) keep the
+    /// default anti-aliased, path-centered stroke.
     /// </summary>
     public void DrawRectangle(Core.Color color, float x, float y, float width, float height, float lineWidth = 1f)
     {
@@ -234,6 +241,26 @@ public class SkiaRenderer : IDisposable
             StrokeWidth = lineWidth,
             Style = SKPaintStyle.Stroke
         };
+
+        // A stroke is centered on its path, so a 1px line at integer
+        // coordinates straddles two pixel boundaries and renders as a blurry
+        // ~2px line. Snap integer line widths to whole pixels by insetting
+        // the path by half the stroke width.
+        float right = x + width;
+        float bottom = y + height;
+        if (lineWidth >= 1f && MathF.Abs(lineWidth - MathF.Round(lineWidth)) < 0.01f &&
+            width >= lineWidth && height >= lineWidth)
+        {
+            float snapped = MathF.Round(lineWidth);
+            float half = snapped / 2f;
+            x = MathF.Floor(x) + half;
+            y = MathF.Floor(y) + half;
+            right = MathF.Ceiling(right) - half;
+            bottom = MathF.Ceiling(bottom) - half;
+            width = right - x;
+            height = bottom - y;
+        }
+
         _surface.Canvas.DrawRect(x, y, width, height, paint);
     }
 

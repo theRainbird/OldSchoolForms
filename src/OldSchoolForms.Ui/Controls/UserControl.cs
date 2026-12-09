@@ -63,7 +63,7 @@ public class UserControl : ContainerControl
 
         if (_borderStyle == BorderStyle.FixedSingle)
         {
-            g.DrawRectangle(theme.PanelBorder, 0, 0, Width, Height, 1);
+            g.DrawRectangle(theme.PanelBorder, 0, 0, Width, Height, theme.ControlBorderWidth);
         }
 
         base.Render(g);

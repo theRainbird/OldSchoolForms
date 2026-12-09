@@ -265,9 +265,9 @@ public class ListBox : Control
 
         // Draw border after scrollbar to ensure it stays on top
         if (Focused)
-            g.DrawRectangle(theme.TextBoxFocusBorder, 0, 0, Width, Height, 2);
+            g.DrawRectangle(theme.TextBoxFocusBorder, 0, 0, Width, Height, theme.ControlBorderWidth);
         else
-            g.DrawRectangle(theme.TextBoxBorder, 0, 0, Width, Height, 1);
+            g.DrawRectangle(theme.TextBoxBorder, 0, 0, Width, Height, theme.ControlBorderWidth);
 
         base.Render(g);
     }

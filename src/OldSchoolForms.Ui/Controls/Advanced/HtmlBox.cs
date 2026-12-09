@@ -306,9 +306,9 @@ public class HtmlBox : Control
         g.FillRectangle(BackColor, 0, 0, Width, Height);
 
         if (Focused)
-            g.DrawRectangle(ThemeManager.CurrentTheme.TextBoxFocusBorder, 0, 0, Width, Height, 2);
+            g.DrawRectangle(ThemeManager.CurrentTheme.TextBoxFocusBorder, 0, 0, Width, Height, ThemeManager.CurrentTheme.ControlBorderWidth);
         else
-            g.DrawRectangle(ThemeManager.CurrentTheme.TextBoxBorder, 0, 0, Width, Height, 1);
+            g.DrawRectangle(ThemeManager.CurrentTheme.TextBoxBorder, 0, 0, Width, Height, ThemeManager.CurrentTheme.ControlBorderWidth);
 
         float zoom = g.Zoom;
         int toolbarHeight = ShowToolbar ? (int)(28 * zoom) : 0;

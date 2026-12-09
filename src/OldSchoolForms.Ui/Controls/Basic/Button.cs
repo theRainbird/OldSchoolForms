@@ -38,7 +38,7 @@ public class Button : Control
         }
 
         g.FillRectangle(bgColor, 0, 0, Width, Height);
-        g.DrawRectangle(theme.ButtonBorder, 0, 0, Width, Height, 1);
+        g.DrawRectangle(theme.ButtonBorder, 0, 0, Width, Height, theme.ControlBorderWidth);
 
         if (Focused && Enabled)
             DrawFocusIndicator(g);

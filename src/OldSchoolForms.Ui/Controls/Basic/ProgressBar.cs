@@ -95,7 +95,7 @@ public class ProgressBar : Control
         var theme = ThemeManager.CurrentTheme;
 
         g.FillRectangle(BackColor, 0, 0, Width, Height);
-        g.DrawRectangle(theme.Border, 0, 0, Width, Height, 1);
+        g.DrawRectangle(theme.Border, 0, 0, Width, Height, theme.ControlBorderWidth);
 
         if (_maximum > _minimum)
         {

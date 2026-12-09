@@ -187,9 +187,9 @@ public class FontPicker : Control
         g.FillRectangle(BackColor, 0, 0, Width, Height);
 
         if (Focused)
-            g.DrawRectangle(theme.TextBoxFocusBorder, 0, 0, Width, Height, 2);
+            g.DrawRectangle(theme.TextBoxFocusBorder, 0, 0, Width, Height, theme.ControlBorderWidth);
         else
-            g.DrawRectangle(theme.TextBoxBorder, 0, 0, Width, Height, 1);
+            g.DrawRectangle(theme.TextBoxBorder, 0, 0, Width, Height, theme.ControlBorderWidth);
 
         if (Enabled)
             DrawFocusIndicator(g);

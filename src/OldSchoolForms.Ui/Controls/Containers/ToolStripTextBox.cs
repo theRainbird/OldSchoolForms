@@ -175,9 +175,9 @@ public class ToolStripTextBox : ToolStripItem, IBlinkHost
         g.FillRectangle(theme.TextBoxBackground, tbX, tbY, tbWidth, tbHeight);
 
         if (_focused)
-            g.DrawRectangle(theme.TextBoxFocusBorder, tbX, tbY, tbWidth, tbHeight, 2);
+            g.DrawRectangle(theme.TextBoxFocusBorder, tbX, tbY, tbWidth, tbHeight, theme.ControlBorderWidth);
         else
-            g.DrawRectangle(theme.TextBoxBorder, tbX, tbY, tbWidth, tbHeight, 1);
+            g.DrawRectangle(theme.TextBoxBorder, tbX, tbY, tbWidth, tbHeight, theme.ControlBorderWidth);
 
         float textY = tbY + (tbHeight - font.Size * zoom) / 2f;
         float textX = tbX + 4 - _engine.ScrollOffset;

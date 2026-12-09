@@ -413,7 +413,7 @@ public class DataGridView : ContainerControl
         _vScrollBar.ViewSize = dH;
         _vScrollBar.ContentSize = tch;
         g.FillRectangle(BackColor, 0, 0, Width, Height);
-        g.DrawRectangle(theme.DataGridViewBorder, 0, 0, Width, Height, 1);
+        g.DrawRectangle(theme.DataGridViewBorder, 0, 0, Width, Height, theme.ControlBorderWidth);
         if (_showGroupingBar) RenderGroupingBar(g, theme, zoom, gbH, sbw);
         if (_columnHeadersVisible)
         {
@@ -473,7 +473,7 @@ public class DataGridView : ContainerControl
         if (needVS) { _vScrollBar.Render(g, new Rectangle(Width - sbw, daY, sbw, dH), theme); }
         if (Focused)
         {
-            g.DrawRectangle(theme.TextBoxFocusBorder, 0, 0, Width, Height, 2);
+            g.DrawRectangle(theme.TextBoxFocusBorder, 0, 0, Width, Height, theme.ControlBorderWidth);
             RenderCurrentCellFocus(g, theme, daY, rhw, dw);
         }
         base.Render(g);
@@ -2102,7 +2102,7 @@ public class DataGridView : ContainerControl
             int adjY2 = Math.Min(y + _rowHeight, Height);
 
             var focusColor = theme.FocusIndicator;
-            g.DrawRectangle(focusColor, adjX1, adjY1, adjX2 - adjX1, adjY2 - adjY1, 2);
+            g.DrawRectangle(focusColor, adjX1, adjY1, adjX2 - adjX1, adjY2 - adjY1, theme.ControlBorderWidth);
         }
     }
 

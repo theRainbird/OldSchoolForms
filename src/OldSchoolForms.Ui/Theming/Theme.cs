@@ -178,6 +178,15 @@ public abstract class Theme
     public abstract Color TextBoxFocusBorder { get; }
 
     /// <summary>
+    /// Gets the stroke width (in device-independent pixels) used for control
+    /// border outlines, e.g. the rectangles around TextBox, ComboBox, ListBox
+    /// and Button. Applies to both the normal and the focused border state,
+    /// which are distinguished by color. Themes can override this value to
+    /// make all control borders finer or heavier in one place.
+    /// </summary>
+    public virtual float ControlBorderWidth => 1f;
+
+    /// <summary>
     /// Gets the content area background color (e.g., TreeView, ListBox).
     /// </summary>
     public abstract Color ContentBackground { get; }

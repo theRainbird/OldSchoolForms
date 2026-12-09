@@ -304,7 +304,7 @@ public class SplitPanel : ContainerControl
         DrawSplitterGrip(g, splitRect, theme);
 
         if (_borderStyle == BorderStyle.FixedSingle)
-            g.DrawRectangle(theme.PanelBorder, 0, 0, Width, Height, 1);
+            g.DrawRectangle(theme.PanelBorder, 0, 0, Width, Height, theme.ControlBorderWidth);
     }
 
     private static void RenderPanelClipped(Graphics g, Panel panel)

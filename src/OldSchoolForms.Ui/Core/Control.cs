@@ -1457,7 +1457,7 @@ if (_controls == null || _controls.Count == 0) return;
     {
         if (Focused && ShowFocusCues)
         {
-            g.DrawRectangle(FocusColor, 0, 0, Width, Height, 2);
+            g.DrawRectangle(FocusColor, 0, 0, Width, Height, ThemeManager.CurrentTheme.ControlBorderWidth);
         }
     }
 
