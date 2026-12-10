@@ -649,7 +649,11 @@ public class ComboBox : Control
             g.DrawString(GetItemDisplayText(SelectedItem), font, textColor, 3, (Height - scaledFontSize) / 2);
         }
 
-        g.FillRectangle(theme.ControlBackground, btnX, 1, btnWidth, Height - 2);
+        // Keep the button background inside the control's border ring so the
+        // right border line stays visible behind the dropdown button instead
+        // of being painted over by the fill.
+        int border = Math.Max(1, (int)Math.Ceiling(theme.ControlBorderWidth));
+        g.FillRectangle(theme.ControlBackground, btnX, border, btnWidth - border, Height - 2 * border);
         g.DrawLine(theme.ComboBoxDropdownButtonSeparator, btnX, 0, btnX, Height);
 
         var cx = btnX + btnWidth / 2;

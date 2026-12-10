@@ -218,7 +218,11 @@ public class FontPicker : Control
     {
         var btnX = Width - DropdownButtonWidth;
 
-        g.FillRectangle(theme.ControlBackground, btnX, 1, DropdownButtonWidth, Height - 2);
+        // Keep the button background inside the control's border ring so the
+        // right border line stays visible behind the dropdown button instead
+        // of being painted over by the fill.
+        int border = Math.Max(1, (int)Math.Ceiling(theme.ControlBorderWidth));
+        g.FillRectangle(theme.ControlBackground, btnX, border, DropdownButtonWidth - border, Height - 2 * border);
         g.DrawLine(theme.ComboBoxDropdownButtonSeparator, btnX, 0, btnX, Height);
 
         var cx = btnX + DropdownButtonWidth / 2;

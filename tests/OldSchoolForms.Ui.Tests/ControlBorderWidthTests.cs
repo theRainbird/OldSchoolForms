@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using OldSchoolForms.Ui.Controls.Advanced;
 using OldSchoolForms.Ui.Controls.Basic;
 using OldSchoolForms.Ui.Core;
 using OldSchoolForms.Ui.Rendering;
@@ -154,6 +155,89 @@ public class ControlBorderWidthTests
         finally
         {
             ThemeManager.SetTheme(original);
+        }
+    }
+
+    /// <summary>
+    /// The ComboBox dropdown button background must stop short of the
+    /// control's right edge so the (now 1px) right border line stays visible
+    /// behind the button instead of being painted over by the fill.
+    /// </summary>
+    [Fact]
+    public void ComboBox_DropdownButtonFill_DoesNotCoverRightBorder()
+    {
+        var theme = ThemeManager.CurrentTheme;
+        var comboBox = new ComboBox { Size = new Size(120, 24) };
+
+        AssertButtonFillsInsideBorder(comboBox, theme);
+    }
+
+    /// <summary>
+    /// The FontPicker dropdown button background must stop short of the
+    /// control's right edge so the right border line stays visible behind
+    /// the button.
+    /// </summary>
+    [Fact]
+    public void FontPicker_DropdownButtonFill_DoesNotCoverRightBorder()
+    {
+        var theme = ThemeManager.CurrentTheme;
+        var fontPicker = new FontPicker { Size = new Size(160, 24) };
+
+        AssertButtonFillsInsideBorder(fontPicker, theme);
+    }
+
+    /// <summary>
+    /// The DateTimePicker dropdown button background must stop short of the
+    /// control's right edge so the right border line stays visible behind
+    /// the button.
+    /// </summary>
+    [Fact]
+    public void DateTimePicker_DropdownButtonFill_DoesNotCoverRightBorder()
+    {
+        var theme = ThemeManager.CurrentTheme;
+        var dateTimePicker = new DateTimePicker { Size = new Size(160, 24) };
+
+        AssertButtonFillsInsideBorder(dateTimePicker, theme);
+    }
+
+    /// <summary>
+    /// The DateTimePicker up/down button background must stop short of the
+    /// control's right edge so the border lines stay visible around the
+    /// button area.
+    /// </summary>
+    [Fact]
+    public void DateTimePicker_UpDownButtonFill_DoesNotCoverRightBorder()
+    {
+        var theme = ThemeManager.CurrentTheme;
+        var dateTimePicker = new DateTimePicker { Size = new Size(160, 24), ShowUpDown = true };
+
+        AssertButtonFillsInsideBorder(dateTimePicker, theme);
+    }
+
+    /// <summary>
+    /// Renders the control and asserts that every button-style background
+    /// fill (opaque, offset from the control origin) stops at least one
+    /// control-border-width short of the right edge.
+    /// </summary>
+    /// <param name="control">The control to render.</param>
+    /// <param name="theme">The active theme whose border width applies.</param>
+    private static void AssertButtonFillsInsideBorder(Control control, Theme theme)
+    {
+        using var g = new Graphics();
+        g.Zoom = 1f;
+        control.Render(g);
+
+        var fills = g.GetCommands()
+            .Where(c => c.Type == DrawCommandType.FillRectangle
+                && c.Color == theme.ControlBackground
+                && c.X > 0)
+            .ToArray();
+
+        Assert.NotEmpty(fills);
+        foreach (var fill in fills)
+        {
+            Assert.True(fill.X + fill.Width <= control.Width - theme.ControlBorderWidth + 0.001f,
+                $"Button fill (x={fill.X}, width={fill.Width}) covers the right border column of a {control.Width}px wide control.");
         }
     }
 

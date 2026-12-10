@@ -453,10 +453,12 @@ public class DateTimePicker : Control
     private void RenderDropDownButton(Graphics g, Theme theme)
     {
         int btnX = Width - DropDownButtonWidth;
-        int btnY = 1;
-        int btnH = Height - 2;
 
-        g.FillRectangle(theme.ControlBackground, btnX, btnY, DropDownButtonWidth, btnH);
+        // Keep the button background inside the control's border ring so the
+        // right border line stays visible behind the dropdown button instead
+        // of being painted over by the fill.
+        int border = Math.Max(1, (int)Math.Ceiling(theme.ControlBorderWidth));
+        g.FillRectangle(theme.ControlBackground, btnX, border, DropDownButtonWidth - border, Height - 2 * border);
         g.DrawLine(theme.ComboBoxDropdownButtonSeparator, btnX, 0, btnX, Height);
 
         int cx = btnX + DropDownButtonWidth / 2;
@@ -474,7 +476,10 @@ public class DateTimePicker : Control
         int btnX = Width - DropDownButtonWidth;
         int halfH = Height / 2;
 
-        g.FillRectangle(theme.ControlBackground, btnX, 0, DropDownButtonWidth, Height);
+        // Keep the button background inside the control's border ring so the
+        // border lines stay visible around the up/down button area.
+        int border = Math.Max(1, (int)Math.Ceiling(theme.ControlBorderWidth));
+        g.FillRectangle(theme.ControlBackground, btnX, border, DropDownButtonWidth - border, Height - 2 * border);
         g.DrawLine(theme.ComboBoxDropdownButtonSeparator, btnX, 0, btnX, Height);
         g.DrawLine(theme.ComboBoxDropdownButtonSeparator, btnX, halfH, Width, halfH);
 
