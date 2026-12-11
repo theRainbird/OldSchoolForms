@@ -583,7 +583,7 @@ public class PivotTable : ContainerControl
             // Single header row for value field names
             g.FillRectangle(HeaderBackgroundColor, rhw, 0, dataW, HeaderRowHeight);
             if (ShowGridLines)
-                g.DrawRectangle(GridLineColor, rhw, 0, dataW, HeaderRowHeight, 1);
+                g.DrawLine(GridLineColor, rhw, HeaderRowHeight - 1, rhw + dataW, HeaderRowHeight - 1);
 
             int xOff = rhw;
             int valColW = dataW / Math.Max(_matrix.ValueFieldCount, 1);
@@ -601,7 +601,10 @@ public class PivotTable : ContainerControl
         {
             g.FillRectangle(HeaderBackgroundColor, 0, 0, rhw, colHeaderH);
             if (ShowGridLines)
-                g.DrawRectangle(GridLineColor, 0, 0, rhw, colHeaderH, 1);
+            {
+                g.DrawLine(GridLineColor, rhw - 1, 0, rhw - 1, colHeaderH);
+                g.DrawLine(GridLineColor, 0, colHeaderH - 1, rhw, colHeaderH - 1);
+            }
 
             string cornerText = _fields.RowFields.Count > 0 ? _fields.RowFields[0].Name : "Values";
             DrawCellText(g, cornerText, theme.DefaultFont, HeaderTextColor,
@@ -651,7 +654,10 @@ public class PivotTable : ContainerControl
                     textX, ry, Math.Max(textW, 1), rowH, false);
 
                 if (ShowGridLines)
-                    g.DrawRectangle(GridLineColor, 0, ry, rhw, rowH, 1);
+                {
+                    g.DrawLine(GridLineColor, rhw - 1, ry, rhw - 1, ry + rowH);
+                    g.DrawLine(GridLineColor, 0, ry + rowH - 1, rhw, ry + rowH - 1);
+                }
             }
 
             // ── Data Cells ──
@@ -708,7 +714,10 @@ public class PivotTable : ContainerControl
                         }
 
                         if (ShowGridLines)
-                            g.DrawRectangle(GridLineColor, cx, ry, cw, rowH, 1);
+                        {
+                            g.DrawLine(GridLineColor, cx + cw - 1, ry, cx + cw - 1, ry + rowH);
+                            g.DrawLine(GridLineColor, cx, ry + rowH - 1, cx + cw, ry + rowH - 1);
+                        }
                     }
                     colAccum += colWidth;
                 }
@@ -718,6 +727,13 @@ public class PivotTable : ContainerControl
                 // Draw separator line below group header
                 g.DrawLine(GridLineColor, rhw, ry + rowH - 1, Width, ry + rowH - 1);
             }
+        }
+
+        // Outer grid edges (top + left); the per-cell right/bottom edges above cover every internal boundary.
+        if (ShowGridLines)
+        {
+            g.DrawLine(GridLineColor, 0, 0, Width, 0);
+            g.DrawLine(GridLineColor, 0, 0, 0, Height);
         }
 
         // Draw scrollbars
@@ -759,7 +775,10 @@ public class PivotTable : ContainerControl
                     cx + CellPadding, headerY, cw - CellPadding * 2, HeaderRowHeight, true);
 
                 if (ShowGridLines)
-                    g.DrawRectangle(GridLineColor, cx, headerY, cw, HeaderRowHeight, 1);
+                {
+                    g.DrawLine(GridLineColor, cx + cw - 1, headerY, cx + cw - 1, headerY + HeaderRowHeight);
+                    g.DrawLine(GridLineColor, cx, headerY + HeaderRowHeight - 1, cx + cw, headerY + HeaderRowHeight - 1);
+                }
             }
         }
 
@@ -782,7 +801,10 @@ public class PivotTable : ContainerControl
                     DrawCellText(g, vn, theme.DefaultFont, HeaderTextColor,
                         scx, subY, scw, HeaderRowHeight, true);
                     if (ShowGridLines)
-                        g.DrawRectangle(GridLineColor, scx, subY, scw, HeaderRowHeight, 1);
+                    {
+                        g.DrawLine(GridLineColor, scx + scw - 1, subY, scx + scw - 1, subY + HeaderRowHeight);
+                        g.DrawLine(GridLineColor, scx, subY + HeaderRowHeight - 1, scx + scw, subY + HeaderRowHeight - 1);
+                    }
                 }
             }
         }

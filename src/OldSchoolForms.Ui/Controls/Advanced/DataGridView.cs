@@ -419,6 +419,7 @@ public class DataGridView : ContainerControl
         {
             g.FillRectangle(theme.ControlBackground, 0, gbH, Width - sbw, hH);
             g.DrawLine(theme.DataGridViewHeaderSeparator, 0, daY, Width - sbw, daY);
+            if (_rowHeadersVisible) g.DrawLine(theme.DataGridViewBorder, rhw, gbH, rhw, daY);
             g.SetClip(new Rectangle(rhw, gbH, dw, hH));
             int cx = rhw - _horizontalScrollOffset;
             for (int c = 0; c < _columns.Count; c++)
@@ -430,7 +431,7 @@ public class DataGridView : ContainerControl
                     int dw2 = Math.Min(cx + cw, rhw + dw) - dx;
                     if (dw2 > 0)
                     {
-                        g.DrawRectangle(theme.DataGridViewBorder, dx, gbH, dw2, hH, 1);
+                        g.DrawLine(theme.DataGridViewBorder, dx + dw2, gbH, dx + dw2, daY);
                         g.SetClip(new Rectangle(dx, gbH, dw2, hH));
                         var f = _columns[c].HeaderCell?.Font ?? EffectiveFont;
                         var ht = _columns[c].HeaderText;
@@ -465,10 +466,11 @@ public class DataGridView : ContainerControl
                 g.FillRectangle(theme.DataGridViewAddNewRowBackground, rhw, ny, dw, _rowHeight);
                 g.DrawLine(theme.DataGridViewAddNewRowSeparator, rhw, ny, rhw + dw, ny);
                 g.DrawString("*", EffectiveFont, theme.DataGridViewAddNewRowAsterisk, rhw + 4, ny + (_rowHeight - 12 * zoom) / 2f);
-                if (_rowHeadersVisible) { g.FillRectangle(theme.ControlBackground, 0, ny, rhw, _rowHeight); g.DrawRectangle(theme.DataGridViewBorder, 0, ny, rhw, _rowHeight, 1); }
+                if (_rowHeadersVisible) { g.FillRectangle(theme.ControlBackground, 0, ny, rhw, _rowHeight); g.DrawLine(theme.DataGridViewBorder, 0, ny + _rowHeight - 1, rhw, ny + _rowHeight - 1); }
             }
         }
         g.ResetClip();
+        if (_rowHeadersVisible) g.DrawLine(theme.DataGridViewBorder, rhw, daY, rhw, daY + dH);
         RenderDragIndicator(g, theme, zoom);
         if (needVS) { _vScrollBar.Render(g, new Rectangle(Width - sbw, daY, sbw, dH), theme); }
         if (Focused)
@@ -545,7 +547,7 @@ public class DataGridView : ContainerControl
                 bool sel = i == _selectedRowIndex;
                 var bg = sel ? theme.Highlight : theme.ControlBackground;
                 g.FillRectangle(bg, 0, y, rhw, _rowHeight);
-                g.DrawRectangle(theme.DataGridViewBorder, 0, y, rhw, _rowHeight, 1);
+                g.DrawLine(theme.DataGridViewBorder, 0, y + _rowHeight - 1, rhw, y + _rowHeight - 1);
                 g.DrawString((i + 1).ToString(), EffectiveFont, sel ? theme.HighlightText : theme.DataGridViewRowHeaderText, 4, y + (int)CoordinateTransform.CenterVertically(0, _rowHeight, EffectiveFont, zoom));
             }
             g.ResetClip();
@@ -568,7 +570,7 @@ public class DataGridView : ContainerControl
                 for (int c = 0; c < _columns.Count; c++)
                 {
                     int cw = _columns[c].Width;
-                    if (x + cw > rhw && x < rhw + dw) { int dx = Math.Max(x, rhw); g.DrawLine(theme.GridLineVertical, dx, y, dx, y + _rowHeight); }
+                    if (x + cw > rhw && x < rhw + dw) { int dx = Math.Max(x, rhw); if (!(dx == rhw && _rowHeadersVisible)) g.DrawLine(theme.GridLineVertical, dx, y, dx, y + _rowHeight); }
                     x += cw;
                 }
             }
@@ -698,7 +700,7 @@ public class DataGridView : ContainerControl
                             g.SetClip(new Rectangle(0, daY, rhw, dH));
                             var hbg = sel ? theme.Highlight : theme.ControlBackground;
                             g.FillRectangle(hbg, 0, ry, rhw, _rowHeight);
-                            g.DrawRectangle(theme.DataGridViewBorder, 0, ry, rhw, _rowHeight, 1);
+                            g.DrawLine(theme.DataGridViewBorder, 0, ry + _rowHeight - 1, rhw, ry + _rowHeight - 1);
                             g.DrawString((gr + 1).ToString(), EffectiveFont, sel ? theme.HighlightText : theme.DataGridViewRowHeaderText, 4, ry + (int)CoordinateTransform.CenterVertically(0, _rowHeight, EffectiveFont, zoom));
                             g.ResetClip();
                         }
@@ -714,7 +716,7 @@ public class DataGridView : ContainerControl
                             {
                                 int dx = Math.Max(x, rhw);
                                 int dw2 = Math.Min(x + cw, rhw + dw) - dx;
-                                if (dw2 > 0 && _showGridLines) g.DrawLine(theme.GridLineVertical, dx, ry, dx, ry + _rowHeight);
+                                if (dw2 > 0 && _showGridLines && !(dx == rhw && _rowHeadersVisible)) g.DrawLine(theme.GridLineVertical, dx, ry, dx, ry + _rowHeight);
                                 if (dw2 > 0)
                                 {
                                     // Skip rendering text for the cell currently being edited

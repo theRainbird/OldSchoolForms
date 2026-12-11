@@ -265,7 +265,13 @@ public class SkiaRenderer : IDisposable
     }
 
     /// <summary>
-    /// Draws a line between two points.
+    /// Draws a line between two points. When the line width is (close to) a
+    /// whole number of pixels and the line is axis-aligned, the stroke path
+    /// is snapped so the line covers exactly <paramref name="lineWidth"/>
+    /// whole device pixels instead of bleeding half-pixel coverage across
+    /// two pixel rows; this keeps thin grid lines and separators crisp.
+    /// Fractional line widths (e.g. from UI zoom) and diagonal lines keep
+    /// the default anti-aliased, path-centered stroke.
     /// </summary>
     /// <param name="color">The line color.</param>
     /// <param name="x1">The x-coordinate of the start point.</param>
@@ -288,6 +294,28 @@ public class SkiaRenderer : IDisposable
         {
             paint.PathEffect = SKPathEffect.CreateDash(dashPattern, 0f);
         }
+
+        // A stroke is centered on its path, so a 1px axis-aligned line at
+        // integer coordinates straddles two pixel boundaries and renders as
+        // a blurry ~2px line. Snap integer line widths on axis-aligned lines
+        // to whole device pixels, mirroring <see cref="DrawRectangle"/>.
+        if (lineWidth >= 1f && MathF.Abs(lineWidth - MathF.Round(lineWidth)) < 0.01f)
+        {
+            float half = MathF.Round(lineWidth) / 2f;
+            if (MathF.Abs(y1 - y2) < 0.01f)
+            {
+                float yc = MathF.Floor(y1) + half;
+                y1 = yc;
+                y2 = yc;
+            }
+            else if (MathF.Abs(x1 - x2) < 0.01f)
+            {
+                float xc = MathF.Floor(x1) + half;
+                x1 = xc;
+                x2 = xc;
+            }
+        }
+
         _surface.Canvas.DrawLine(x1, y1, x2, y2, paint);
     }
 
