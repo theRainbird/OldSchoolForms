@@ -8,6 +8,12 @@ using Graphics = OldSchoolForms.Ui.Rendering.Graphics;
 
 namespace OldSchoolForms.Ui.Controls.Advanced;
 
+/// <summary>
+/// Represents a data grid control that displays a customizable table of rows and columns.
+/// Supports column and row headers, grid lines, sorting, multi-level grouping with a drag-and-drop grouping bar,
+/// in-place cell editing (text, combo box, check box, date/time picker, and button cells),
+/// data binding to IEnumerable/IBindingList/BindingSource sources, and an optional "new row" placeholder.
+/// </summary>
 [ToolboxIcon("OldSchoolForms.Ui.Resources.Icons.Controls.ctrl_datagrid.svg")]
 public class DataGridView : ContainerControl
 {
@@ -79,6 +85,11 @@ public class DataGridView : ContainerControl
 
     private ScrollBarContext VScrollBarContext => _scrollBarContext ??= new ScrollBarContext(this);
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DataGridView"/> class.
+    /// Creates the column and row collections, applies the current theme's colors, sets the default size
+    /// to 400x200, enables tab stops, and configures the vertical scroll bar's small and large change values.
+    /// </summary>
     public DataGridView()
     {
         _columns = new DataGridViewColumnCollection(Invalidate);
@@ -94,6 +105,12 @@ public class DataGridView : ContainerControl
         _vScrollBar.Scroll += (s, e) => Invalidate();
     }
 
+    /// <summary>
+    /// Applies theme-derived appearance when the active theme changes.
+    /// The background, foreground, and group header colors are only updated when they have not been
+    /// explicitly set by the user. If grouping is active, the group tree is rebuilt; otherwise the control is invalidated.
+    /// </summary>
+    /// <param name="newTheme">The new theme to apply.</param>
     public override void OnThemeChanged(Theme newTheme)
     {
         if (!_backColorSet) _backColor = newTheme.TextBoxBackground;
@@ -109,8 +126,16 @@ public class DataGridView : ContainerControl
     /// </summary>
     [EditorButton]
     public DataGridViewColumnCollection Columns => _columns;
+    /// <summary>
+    /// Gets the collection of rows displayed by the grid.
+    /// </summary>
     public DataGridViewRowCollection Rows => _rows;
 
+    /// <summary>
+    /// Gets or sets the index of the selected row, or -1 when no row is selected.
+    /// The setter ignores values outside the valid range (-1 up to the row count minus one).
+    /// Setting a valid index raises <see cref="SelectionChanged"/> and repaints the grid.
+    /// </summary>
     public int SelectedRowIndex
     {
         get => _selectedRowIndex;
@@ -125,6 +150,11 @@ public class DataGridView : ContainerControl
         }
     }
 
+    /// <summary>
+    /// Gets or sets the index of the selected column, or -1 when no column is selected.
+    /// The setter ignores values outside the valid range (-1 up to the column count minus one).
+    /// Setting a valid index raises <see cref="SelectionChanged"/> and repaints the grid.
+    /// </summary>
     public int SelectedColumnIndex
     {
         get => _selectedColumnIndex;
@@ -139,54 +169,87 @@ public class DataGridView : ContainerControl
         }
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the user can add new rows.
+    /// When enabled, a placeholder row marked with an asterisk is displayed below the last row,
+    /// and clicking it adds a new empty row. Default is true.
+    /// </summary>
     public bool AllowUserToAddRows
     {
         get => _allowUserToAddRows;
         set { if (_allowUserToAddRows != value) { _allowUserToAddRows = value; Invalidate(); } }
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the user can delete rows. Default is true.
+    /// </summary>
     public bool AllowUserToDeleteRows
     {
         get => _allowUserToDeleteRows;
         set { if (_allowUserToDeleteRows != value) { _allowUserToDeleteRows = value; Invalidate(); } }
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the grid is read-only.
+    /// When true, cell editing is prevented and <see cref="BeginEdit"/> does nothing.
+    /// </summary>
     public bool ReadOnly
     {
         get => _readOnly;
         set { if (_readOnly != value) { _readOnly = value; Invalidate(); } }
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether multiple rows or cells can be selected at once. Default is false.
+    /// </summary>
     public bool MultiSelect
     {
         get => _multiSelect;
         set { if (_multiSelect != value) { _multiSelect = value; Invalidate(); } }
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the column header row is displayed. Default is true.
+    /// </summary>
     public bool ColumnHeadersVisible
     {
         get => _columnHeadersVisible;
         set { _columnHeadersVisible = value; Invalidate(); }
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the row header column, which displays 1-based row numbers, is displayed. Default is true.
+    /// </summary>
     public bool RowHeadersVisible
     {
         get => _rowHeadersVisible;
         set { _rowHeadersVisible = value; Invalidate(); }
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether horizontal and vertical grid lines are drawn between cells. Default is true.
+    /// </summary>
     public bool ShowGridLines
     {
         get => _showGridLines;
         set { _showGridLines = value; Invalidate(); }
     }
 
+    /// <summary>
+    /// Gets or sets how selection is performed within the grid. Default is <see cref="DataGridViewSelectionMode.RowHeaderSelect"/>.
+    /// </summary>
     public DataGridViewSelectionMode SelectionMode
     {
         get => _selectionMode;
         set { if (_selectionMode != value) { _selectionMode = value; Invalidate(); } }
     }
 
+    /// <summary>
+    /// Gets or sets the data source that provides the rows displayed by the grid.
+    /// Setting this property rebuilds the row collection from the source (any IEnumerable except string),
+    /// subscribes to list change notifications when the source implements IBindingList,
+    /// and synchronizes the selection with the position of a BindingSource when applicable.
+    /// </summary>
     public object? DataSource
     {
         get => _dataSource;
@@ -201,6 +264,9 @@ public class DataGridView : ContainerControl
         }
     }
 
+    /// <summary>
+    /// Gets or sets the name of the list or table member within the data source to which the grid is bound.
+    /// </summary>
     public string DataMember
     {
         get => _dataMember;
@@ -215,15 +281,34 @@ public class DataGridView : ContainerControl
         }
     }
 
+    /// <summary>
+    /// Gets the currently selected row, or null when no valid row is selected.
+    /// </summary>
     public DataGridViewRow? SelectedRow => _selectedRowIndex >= 0 && _selectedRowIndex < _rows.Count
         ? _rows[_selectedRowIndex] : null;
 
+    /// <summary>
+    /// Gets the value of the cell at the current row and column selection,
+    /// or null when no row or no valid column is selected.
+    /// </summary>
     public object? SelectedValue => SelectedRow != null && _selectedColumnIndex >= 0 && _selectedColumnIndex < _columns.Count
         ? SelectedRow.Cells[_selectedColumnIndex]?.Value : null;
 
+    /// <summary>
+    /// Gets a read-only list of the column indices currently used for grouping, in grouping level order.
+    /// </summary>
     public IReadOnlyList<int> GroupedColumnIndices => _groupedColumnIndices;
+    /// <summary>
+    /// Gets a read-only list of the root-level groups currently displayed by the grid.
+    /// </summary>
     public IReadOnlyList<DataGridViewGroup> GroupRoots => _groupRoots;
 
+    /// <summary>
+    /// Adds the column at the specified index as a new grouping level.
+    /// The call is ignored when the index is out of range, the column is not groupable,
+    /// or the column is already grouped. Rebuilds the group tree and repaints the grid.
+    /// </summary>
+    /// <param name="columnIndex">The zero-based index of the column to group by.</param>
     public void AddGroupColumn(int columnIndex)
     {
         if (columnIndex < 0 || columnIndex >= _columns.Count) return;
@@ -234,6 +319,11 @@ public class DataGridView : ContainerControl
         Invalidate();
     }
 
+    /// <summary>
+    /// Removes the grouping level at the specified index. Out-of-range indices are ignored.
+    /// Rebuilds the group tree and repaints the grid.
+    /// </summary>
+    /// <param name="levelIndex">The zero-based index of the grouping level to remove.</param>
     public void RemoveGroupColumn(int levelIndex)
     {
         if (levelIndex < 0 || levelIndex >= _groupedColumnIndices.Count) return;
@@ -242,6 +332,10 @@ public class DataGridView : ContainerControl
         Invalidate();
     }
 
+    /// <summary>
+    /// Removes all grouping levels and the group tree, resets the secondary sort column,
+    /// and clears the sort indicators of all columns. Does nothing when no grouping is applied.
+    /// </summary>
     public void ClearGrouping()
     {
         if (_groupedColumnIndices.Count == 0) return;
@@ -253,48 +347,79 @@ public class DataGridView : ContainerControl
         Invalidate();
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the grouping bar is displayed above the column headers.
+    /// The grouping bar shows pills for the grouped columns, and columns can be dragged onto it to create groups. Default is false.
+    /// </summary>
     public bool ShowGroupingBar
     {
         get => _showGroupingBar;
         set { if (_showGroupingBar != value) { _showGroupingBar = value; Invalidate(); } }
     }
 
+    /// <summary>
+    /// Gets or sets the height, in pixels, of the grouping bar. Default is 30.
+    /// Values less than or equal to zero are ignored.
+    /// </summary>
     public int GroupingBarHeight
     {
         get => _groupingBarHeight;
         set { if (_groupingBarHeight != value && value > 0) { _groupingBarHeight = value; Invalidate(); } }
     }
 
+    /// <summary>
+    /// Gets or sets the font used to render group header text.
+    /// Setting null restores <see cref="Font.Default"/>.
+    /// </summary>
     public Font GroupHeaderFont
     {
         get => _groupHeaderFont;
         set { if (_groupHeaderFont != value) { _groupHeaderFont = value ?? Font.Default; Invalidate(); } }
     }
 
+    /// <summary>
+    /// Gets or sets the foreground color of group header text.
+    /// Once set explicitly, the theme no longer overrides this color. The default comes from the current theme.
+    /// </summary>
     public Color GroupHeaderForeColor
     {
         get => _groupHeaderForeColor;
         set { _groupHeaderForeColor = value; _groupHeaderForeColorSet = true; Invalidate(); }
     }
 
+    /// <summary>
+    /// Gets or sets the background color of group headers.
+    /// Once set explicitly, the theme no longer overrides this color. The default comes from the current theme.
+    /// </summary>
     public Color GroupHeaderBackColor
     {
         get => _groupHeaderBackColor;
         set { _groupHeaderBackColor = value; _groupHeaderBackColorSet = true; Invalidate(); }
     }
 
+    /// <summary>
+    /// Gets or sets the horizontal alignment of group header text. Default is <see cref="DataGridViewContentAlignment.Left"/>.
+    /// </summary>
     public DataGridViewContentAlignment GroupHeaderTextAlign
     {
         get => _groupHeaderTextAlign;
         set { if (_groupHeaderTextAlign != value) { _groupHeaderTextAlign = value; Invalidate(); } }
     }
 
+    /// <summary>
+    /// Gets or sets the height, in pixels, of group header rows. Default is 30.
+    /// Values less than or equal to zero are ignored.
+    /// </summary>
     public int GroupHeaderHeight
     {
         get => _groupHeaderHeight;
         set { if (_groupHeaderHeight != value && value > 0) { _groupHeaderHeight = value; Invalidate(); } }
     }
 
+    /// <summary>
+    /// Gets or sets the additional horizontal indent, in pixels, applied per grouping level to group headers. Default is 20.
+    /// Negative values are ignored.
+    /// </summary>
     public int GroupHeaderIndent
     {
         get => _groupHeaderIndent;
@@ -308,50 +433,95 @@ public class DataGridView : ContainerControl
 
     /// <summary>
     /// Gets or sets how cell editing is triggered.
-    /// Default is <see cref="DataGridViewEditMode.EditOnF2"/>.
+    /// Default is <see cref="DataGridViewEditMode.EditOnEnter"/>.
     /// </summary>
     public DataGridViewEditMode EditMode { get; set; } = DataGridViewEditMode.EditOnEnter;
 
+    /// <summary>
+    /// Occurs when the selected row or column changes.
+    /// </summary>
     public event EventHandler? SelectionChanged;
+    /// <summary>
+    /// Occurs when the user clicks a cell in the grid.
+    /// </summary>
     public event EventHandler? CellClick;
+    /// <summary>
+    /// Occurs before a cell is painted, allowing custom rendering of the cell.
+    /// </summary>
+    /// <remarks>
+    /// Set the <c>Handled</c> property of the event arguments to true to suppress the default cell painting.
+    /// </remarks>
     public event EventHandler<DataGridViewCellPaintingEventArgs>? CellPainting;
+    /// <summary>
+    /// Occurs after the value of a cell has changed, for example after a commit or a check box toggle.
+    /// </summary>
     public event EventHandler<DataGridViewCellEventArgs>? CellValueChanged;
+    /// <summary>
+    /// Occurs when the user clicks a column header. The row index of the event arguments is -1.
+    /// </summary>
     public event EventHandler<DataGridViewCellEventArgs>? ColumnHeaderMouseClick;
+    /// <summary>
+    /// Occurs when group headers are formatted while the group tree is rebuilt.
+    /// Handlers can customize the header text, font, and colors of each group.
+    /// </summary>
     public event EventHandler<DataGridViewGroupHeaderFormattingEventArgs>? GroupHeaderFormatting;
 
     /// <summary>
     /// Occurs when a cell enters edit mode.
     /// </summary>
+    /// <remarks>
+    /// The event arguments identify the cell that started editing by its column and row index.
+    /// </remarks>
     public event EventHandler<DataGridViewCellEventArgs>? CellBeginEdit;
 
     /// <summary>
     /// Occurs when a cell exits edit mode.
     /// </summary>
+    /// <remarks>
+    /// Raised after the edit has been committed or cancelled and the editing control has been removed.
+    /// </remarks>
     public event EventHandler<DataGridViewCellEventArgs>? CellEndEdit;
 
     /// <summary>
     /// Occurs when a cell value needs to be formatted for display.
     /// Handle this event to customize the displayed value.
     /// </summary>
+    /// <remarks>
+    /// Set <c>FormattingApplied</c> to true and replace <c>Value</c> to override the default formatting.
+    /// </remarks>
     public event EventHandler<DataGridViewCellFormattingEventArgs>? CellFormatting;
 
     /// <summary>
     /// Occurs when a cell value needs to be parsed from the editing control back to the data source.
     /// Handle this event to customize how editor values are converted.
     /// </summary>
+    /// <remarks>
+    /// Set <c>ParsingApplied</c> to true and replace <c>Value</c> to override the parsed value.
+    /// </remarks>
     public event EventHandler<DataGridViewCellParsingEventArgs>? CellParsing;
 
     /// <summary>
     /// Occurs when a data operation error occurs during cell editing (e.g., invalid value conversion).
     /// If unhandled, a message box is shown and the original cell value is restored.
     /// </summary>
+    /// <remarks>
+    /// Set <c>Handled</c> to true to suppress the default error message box.
+    /// </remarks>
     public event EventHandler<DataGridViewDataErrorEventArgs>? DataError;
 
     /// <summary>
     /// Occurs when a button cell is clicked.
     /// </summary>
+    /// <remarks>
+    /// The event arguments identify the button cell that was clicked by its column and row index.
+    /// </remarks>
     public event EventHandler<DataGridViewCellEventArgs>? CellButtonClick;
 
+    /// <summary>
+    /// Raises the <see cref="SelectionChanged"/> event.
+    /// When the grid is data-bound, the position of the underlying BindingSource or CurrencyManager
+    /// is synchronized with the selected row before the event is raised.
+    /// </summary>
     protected virtual void OnSelectionChanged()
     {
         if (!_dataSourceUpdating && _dataSource != null && _selectedRowIndex >= 0)
@@ -374,16 +544,60 @@ public class DataGridView : ContainerControl
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Raises the <see cref="CellClick"/> event.
+    /// </summary>
+    /// <param name="e">The event data identifying the clicked cell.</param>
     protected virtual void OnCellClick(DataGridViewCellEventArgs e) => CellClick?.Invoke(this, e);
+    /// <summary>
+    /// Raises the <see cref="CellValueChanged"/> event.
+    /// </summary>
+    /// <param name="e">The event data identifying the cell whose value changed.</param>
     protected virtual void OnCellValueChanged(DataGridViewCellEventArgs e) => CellValueChanged?.Invoke(this, e);
+    /// <summary>
+    /// Raises the <see cref="ColumnHeaderMouseClick"/> event.
+    /// </summary>
+    /// <param name="e">The event data identifying the clicked column header.</param>
     protected virtual void OnColumnHeaderMouseClick(DataGridViewCellEventArgs e) => ColumnHeaderMouseClick?.Invoke(this, e);
+    /// <summary>
+    /// Raises the <see cref="CellBeginEdit"/> event.
+    /// </summary>
+    /// <param name="e">The event data identifying the cell that entered edit mode.</param>
     protected virtual void OnCellBeginEdit(DataGridViewCellEventArgs e) => CellBeginEdit?.Invoke(this, e);
+    /// <summary>
+    /// Raises the <see cref="CellEndEdit"/> event.
+    /// </summary>
+    /// <param name="e">The event data identifying the cell that exited edit mode.</param>
     protected virtual void OnCellEndEdit(DataGridViewCellEventArgs e) => CellEndEdit?.Invoke(this, e);
+    /// <summary>
+    /// Raises the <see cref="CellFormatting"/> event.
+    /// </summary>
+    /// <param name="e">The event data carrying the cell value to be formatted.</param>
     protected virtual void OnCellFormatting(DataGridViewCellFormattingEventArgs e) => CellFormatting?.Invoke(this, e);
+    /// <summary>
+    /// Raises the <see cref="CellParsing"/> event.
+    /// </summary>
+    /// <param name="e">The event data carrying the raw editor value to be parsed.</param>
     protected virtual void OnCellParsing(DataGridViewCellParsingEventArgs e) => CellParsing?.Invoke(this, e);
+    /// <summary>
+    /// Raises the <see cref="DataError"/> event.
+    /// </summary>
+    /// <param name="e">The event data carrying the error and the affected cell.</param>
     protected virtual void OnDataError(DataGridViewDataErrorEventArgs e) => DataError?.Invoke(this, e);
+    /// <summary>
+    /// Raises the <see cref="CellButtonClick"/> event.
+    /// </summary>
+    /// <param name="e">The event data identifying the clicked button cell.</param>
     protected virtual void OnCellButtonClick(DataGridViewCellEventArgs e) => CellButtonClick?.Invoke(this, e);
+    /// <summary>
+    /// Raises the <see cref="GroupHeaderFormatting"/> event.
+    /// </summary>
+    /// <param name="e">The event data carrying the group header properties to be formatted.</param>
     protected virtual void OnGroupHeaderFormatting(DataGridViewGroupHeaderFormattingEventArgs e) => GroupHeaderFormatting?.Invoke(this, e);
+    /// <summary>
+    /// Raises the <see cref="CellPainting"/> event.
+    /// </summary>
+    /// <param name="e">The event data carrying the graphics context and bounds of the cell to paint.</param>
     protected virtual void OnCellPainting(DataGridViewCellPaintingEventArgs e) => CellPainting?.Invoke(this, e);
 
     private int GetDataAreaY() => (_showGroupingBar ? _groupingBarHeight : 0) + (_columnHeadersVisible ? _rowHeight : 0);
@@ -395,6 +609,13 @@ public class DataGridView : ContainerControl
         return _rows.Count * _rowHeight + (_allowUserToAddRows ? _rowHeight : 0);
     }
 
+    /// <summary>
+    /// Renders the entire grid: background and border, optional grouping bar, column headers with
+    /// sort indicators, row content (flat or grouped, including check box, button, and formatted text cells),
+    /// the optional "new row" placeholder, grid lines, the vertical scroll bar, and the focus rectangle
+    /// around the current cell when the control has focus.
+    /// </summary>
+    /// <param name="g">The graphics context to render into.</param>
     public override void Render(Graphics g)
     {
         if (!Visible) return;
@@ -776,6 +997,16 @@ public class DataGridView : ContainerControl
         else if (group.IsCollapsed) { cp += GroupSubtreeHeight(group) - _groupHeaderHeight; gr += group.TotalRowCount; }
     }
 
+    /// <summary>
+    /// Handles mouse-down input. Commits a pending edit when the click is outside the editing control,
+    /// forwards clicks on the vertical scroll bar, starts column resizing on header dividers,
+    /// handles grouping bar pill clicks (remove or drag-out), handles column header clicks
+    /// (raises <see cref="ColumnHeaderMouseClick"/> and toggles sorting), and selects the clicked cell,
+    /// group header (collapse/expand), or button cell (raises <see cref="CellButtonClick"/>).
+    /// Clicking the "new row" placeholder adds a row. Depending on <see cref="EditMode"/>,
+    /// editing may start immediately after selection.
+    /// </summary>
+    /// <param name="e">A <see cref="MouseEventArgs"/> carrying the mouse position, or another event arguments type.</param>
     protected internal override void OnMouseDown(EventArgs e)
     {
         var m = e as MouseEventArgs;
@@ -921,6 +1152,12 @@ public class DataGridView : ContainerControl
         }
     }
 
+    /// <summary>
+    /// Handles mouse-up input. Finishes an in-progress column resize, completes a grouping drag
+    /// (adds the dragged column as a group when released over the grouping bar, or removes a grouping
+    /// pill when dragged out of the bar), forwards scroll bar releases, and clears button cell pressed state.
+    /// </summary>
+    /// <param name="e">A <see cref="MouseEventArgs"/> carrying the mouse position, or another event arguments type.</param>
     protected internal override void OnMouseUp(EventArgs e)
     {
         var m = e as MouseEventArgs;
@@ -947,6 +1184,12 @@ public class DataGridView : ContainerControl
         base.OnMouseUp(e);
     }
 
+    /// <summary>
+    /// Handles mouse-move input. Resizes the column being resized, drags the vertical scroll bar thumb,
+    /// tracks a column drag toward the grouping bar or a grouping pill drag-out, shows the horizontal
+    /// resize cursor over column dividers, and updates button cell hover state.
+    /// </summary>
+    /// <param name="e">A <see cref="MouseEventArgs"/> carrying the mouse position, or another event arguments type.</param>
     protected internal override void OnMouseMove(EventArgs e)
     {
         var m = e as MouseEventArgs;
@@ -990,6 +1233,12 @@ public class DataGridView : ContainerControl
         base.OnMouseLeave(e);
     }
 
+    /// <summary>
+    /// Handles mouse-wheel input. Forwards the wheel event to the editing control when the pointer is
+    /// over it (so dropdowns can scroll); otherwise scrolls the vertical scroll bar when one is needed
+    /// and not currently being dragged.
+    /// </summary>
+    /// <param name="e">A <see cref="MouseEventArgs"/> carrying the wheel delta, or another event arguments type.</param>
     protected internal override void OnMouseWheel(EventArgs e)
     {
         // Forward to editing control when active (needed for dropdown scroll)
@@ -1010,6 +1259,14 @@ public class DataGridView : ContainerControl
         base.OnMouseWheel(e);
     }
 
+    /// <summary>
+    /// Handles key-down input. While a cell is being edited, Tab and Enter commit the edit and move the
+    /// selection, Escape cancels it, and all other keys are forwarded to the editing control.
+    /// When not editing, arrow keys, Tab, Home, End, Page Up, and Page Down navigate the selection,
+    /// F2 starts editing, Space toggles check box cells or opens a date picker drop-down,
+    /// Ctrl+C copies the selected value, and printable characters start editing for editable cell types.
+    /// </summary>
+    /// <param name="e">A <see cref="KeyEventArgs"/> carrying the key code and modifiers.</param>
     protected internal override void OnKeyDown(KeyEventArgs e)
     {
         // When editing: handle commit/cancel/navigation, forward other keys to editing control
@@ -1695,6 +1952,14 @@ public class DataGridView : ContainerControl
         return -1;
     }
 
+    /// <summary>
+    /// Rebuilds the row collection from the current <see cref="DataSource"/>.
+    /// Unsubscribes from the previous list's change notifications, recreates one row per data item,
+    /// subscribes to <see cref="IBindingList.ListChanged"/> notifications when applicable,
+    /// synchronizes the selection with a BindingSource's position, rebuilds groups when grouping is active,
+    /// and selects the first row when rows and columns exist. Re-entrant calls are suppressed while a
+    /// data update is in progress.
+    /// </summary>
     protected virtual void OnDataSourceChanged()
     {
         if (_dataSourceUpdating) return;
@@ -1745,6 +2010,12 @@ public class DataGridView : ContainerControl
         finally { _dataSourceUpdating = false; }
     }
 
+    /// <summary>
+    /// Creates a grid row bound to the specified data item. One cell is created per column, and each cell's
+    /// value is read from the item's property named by the column's <c>DataPropertyName</c> using reflection.
+    /// </summary>
+    /// <param name="item">The data item to bind to the new row, or null to create a row of empty cells.</param>
+    /// <returns>A new <see cref="DataGridViewRow"/> whose <see cref="DataGridViewRow.DataBoundItem"/> is the data item.</returns>
     protected DataGridViewRow CreateRowFromDataItem(object? item)
     {
         var row = new DataGridViewRow { DataBoundItem = item };
@@ -1761,6 +2032,14 @@ public class DataGridView : ContainerControl
         return row;
     }
 
+    /// <summary>
+    /// Applies a list change notification from the bound data source to the grid's rows.
+    /// ItemAdded appends a row for the new item, ItemDeleted removes rows whose bound item is no longer in the
+    /// list, ItemChanged refreshes the cells of the affected row, and Reset rebuilds all rows from the list.
+    /// Groups and sorting are re-applied as needed, and the selection is preserved or adjusted accordingly.
+    /// </summary>
+    /// <param name="sender">The source of the list change event.</param>
+    /// <param name="e">The <see cref="ListChangedEventArgs"/> describing the change.</param>
     protected virtual void OnDataSourceListChanged(object? sender, ListChangedEventArgs e)
     {
         if (_dataSource is not IBindingList bl) return;
@@ -1830,6 +2109,15 @@ public class DataGridView : ContainerControl
         }
     }
 
+    /// <summary>
+    /// Writes a changed cell value back to the underlying data item when the grid is bound to an
+    /// <see cref="IBindingList"/> and the column has a <c>DataPropertyName</c>. The value is converted to
+    /// the property's type; empty strings for non-string properties are converted to <see cref="DBNull"/>.
+    /// No-op while a data source update is in progress.
+    /// </summary>
+    /// <param name="columnIndex">The zero-based index of the column whose value changed.</param>
+    /// <param name="rowIndex">The zero-based index of the row containing the changed cell.</param>
+    /// <param name="newValue">The new cell value to write back to the data item.</param>
     internal void NotifyCellValueChanged(int columnIndex, int rowIndex, object? newValue)
     {
         if (_dataSourceUpdating) return;
@@ -1889,6 +2177,12 @@ public class DataGridView : ContainerControl
 
     private DataGridViewCell CreateCell(object? value) { var cell = new DataGridViewCell { Value = value }; cell.OnValueChanged = Invalidate; return cell; }
 
+    /// <summary>
+    /// Adds a new row to the grid with one cell per column.
+    /// </summary>
+    /// <param name="values">
+    /// Optional cell values assigned in column order. Columns without a corresponding value receive an empty string.
+    /// </param>
     public void AddRow(params object[] values)
     {
         var row = new DataGridViewRow();
@@ -1898,8 +2192,15 @@ public class DataGridView : ContainerControl
         Invalidate();
     }
 
+    /// <summary>
+    /// Removes all rows, clears sorting, resets the group tree, and clears the selection, then repaints the grid.
+    /// </summary>
     public void Clear() { _rows.Clear(); ClearSort(); _groupRoots.Clear(); _allGroups.Clear(); _selectedRowIndex = -1; _selectedColumnIndex = -1; Invalidate(); }
 
+    /// <summary>
+    /// Resets the sort state: clears the primary and secondary sort column indices and resets every column's
+    /// <c>SortOrder</c> to <see cref="SortOrder.None"/>. The grid is not repainted by this method.
+    /// </summary>
     public void ClearSort() { _sortColumnIndex = -1; _secondarySortColumnIndex = -1; for (int i = 0; i < _columns.Count; i++) _columns[i].SortOrder = SortOrder.None; }
 
     private void ClearSortColumns() { for (int i = 0; i < _columns.Count; i++) _columns[i].SortOrder = SortOrder.None; }
@@ -1918,9 +2219,23 @@ public class DataGridView : ContainerControl
         return string.Compare(a.ToString(), b.ToString(), StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Gets the text placed on the clipboard by <see cref="Copy"/>, which is the string representation
+    /// of <see cref="SelectedValue"/>.
+    /// </summary>
+    /// <returns>The selected cell value as a string, or null when no value is selected.</returns>
     protected string? GetClipboardValue() => SelectedValue?.ToString();
+    /// <summary>
+    /// Copies the selected cell value to the system clipboard.
+    /// Does nothing when the selected value is null or empty.
+    /// </summary>
     public void Copy() { var v = GetClipboardValue(); if (!string.IsNullOrEmpty(v)) Core.Clipboard.SetText(v); }
 
+    /// <summary>
+    /// Sorts the rows by the grouped columns and rebuilds the group tree from the grouped column indices.
+    /// Each group's header text, font, and colors are finalized by raising <see cref="GroupHeaderFormatting"/>,
+    /// collapsed states from the previous tree are preserved, and the secondary sort is re-applied within groups.
+    /// </summary>
     protected void BuildGroups()
     {
         // Preserve collapsed state across rebuild
@@ -1991,6 +2306,10 @@ public class DataGridView : ContainerControl
         if (_secondarySortColumnIndex >= 0) SortRowsWithinGroups();
     }
 
+    /// <summary>
+    /// Sorts the rows within each existing group by the secondary sort column and direction.
+    /// Does nothing when no secondary sort column is set.
+    /// </summary>
     protected void SortRowsWithinGroups()
     {
         if (_secondarySortColumnIndex < 0) return;
@@ -2258,15 +2577,37 @@ public class DataGridView : ContainerControl
     }
 }
 
+/// <summary>
+/// Provides the scroll bar services (<see cref="IScrollBarContext"/> implementation) used by the grid's
+/// vertical scroll bar: zoom level, invalidation, and mouse capture, all forwarded to the owning
+/// <see cref="DataGridView"/>.
+/// </summary>
 internal sealed class ScrollBarContext : IScrollBarContext
 {
     private readonly DataGridView _owner;
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ScrollBarContext"/> class for the specified owner.
+    /// </summary>
+    /// <param name="owner">The grid that owns the scroll bar.</param>
     public ScrollBarContext(DataGridView owner) => _owner = owner;
+    /// <summary>
+    /// Gets the effective zoom level of the owning grid.
+    /// </summary>
     public float Zoom => _owner.EffectiveZoom;
+    /// <summary>
+    /// Invalidates the owning grid so that it repaints.
+    /// </summary>
     public void Invalidate() => _owner.Invalidate();
+    /// <summary>
+    /// Sets or clears mouse capture on the owning grid.
+    /// </summary>
+    /// <param name="capture">true to capture the mouse; false to release the capture.</param>
     public void CaptureMouse(bool capture) => _owner.CapturingMouse = capture;
 }
 
+/// <summary>
+/// Specifies how selection is performed within a <see cref="DataGridView"/>.
+/// </summary>
 public enum DataGridViewSelectionMode
 {
     RowHeaderSelect, ColumnHeaderSelect, FullRowSelect, FullColumnSelect, CellSelect
