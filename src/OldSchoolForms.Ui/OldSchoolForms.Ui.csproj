@@ -28,6 +28,7 @@
     <EmbeddedResource Include="Resources/Icons/SvgRepo/*.svg" />
         <EmbeddedResource Include="Resources/Icons/Controls/*.svg" />
         <EmbeddedResource Include="Resources/Icons/Navigation/*.svg" />
+    <EmbeddedResource Include="Resources/Icons/Toolbar/*.svg" />
   </ItemGroup>
 
   <ItemGroup>

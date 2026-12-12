@@ -256,18 +256,22 @@ namespace OldSchoolForms.Ui.Rendering;
 
     private static bool IsFontMatch(string fileName, string fontName, bool bold, bool italic)
     {
-        var nameLower = fontName.ToLowerInvariant();
-        var fileLower = fileName.ToLowerInvariant();
+        // Normalize away spaces/separators on BOTH sides so multi-word family names
+        // (e.g. "Times New Roman", "Courier New") match font files whether the file
+        // name uses spaces ("Times New Roman.ttf") or none ("timesnewroman.ttf").
+        // Previously only the requested name was de-spaced, which made spaced file
+        // names fail to match and silently fall back to a default typeface.
+        var normalizedFile = fileName.ToLowerInvariant()
+            .Replace(" ", "").Replace("-", "").Replace("_", "");
+        var normalizedRequested = fontName.ToLowerInvariant()
+            .Replace(" ", "").Replace("-", "").Replace("_", "");
 
-        var baseNames = new[] { nameLower };
-        foreach (var baseName in baseNames)
+        if (normalizedFile.Contains(normalizedRequested))
         {
-            if (!fileLower.Contains(baseName.Replace(" ", ""))) continue;
-
-            if (bold && italic && fileLower.Contains("bolditalic")) return true;
-            if (bold && fileLower.Contains("bold") && !fileLower.Contains("italic")) return true;
-            if (italic && fileLower.Contains("italic") && !fileLower.Contains("bold")) return true;
-            if (!bold && !italic && !fileLower.Contains("bold") && !fileLower.Contains("italic")) return true;
+            if (bold && italic && normalizedFile.Contains("bolditalic")) return true;
+            if (bold && normalizedFile.Contains("bold") && !normalizedFile.Contains("italic")) return true;
+            if (italic && normalizedFile.Contains("italic") && !normalizedFile.Contains("bold")) return true;
+            if (!bold && !italic && !normalizedFile.Contains("bold") && !normalizedFile.Contains("italic")) return true;
         }
 
         return false;

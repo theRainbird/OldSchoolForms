@@ -49,6 +49,87 @@ public class HtmlBox : Control
     private bool _toolbarFontPopupOpen;
     private bool _toolbarSizePopupOpen;
     private int _toolbarHoverButton = -1;
+    private int _toolbarPopupHover = -1;
+    // Vertical scroll offset (base units, unscaled) of the font family popup list.
+    private int _toolbarFontPopupScroll;
+    private Dictionary<string, SvgImage?>? _toolbarIcons;
+
+    // Toolbar geometry and content constants (base units, scaled by zoom at render/hit-test time)
+    private const int ToolbarButtonCount = 14;
+    private const int ToolbarPopupPadding = 4;
+    private const int ToolbarPopupItemHeight = 22;
+    private const int ToolbarColorCellSize = 26;
+    private const int ToolbarColorColumns = 4;
+    private const int ToolbarSizeItemWidth = 36;
+    private const int ToolbarSizeColumns = 2;
+
+    /// <summary>Toolbar SVG icon file names, indexed by button id (0-11).</summary>
+    private static readonly string[] ToolbarIconFiles =
+    {
+        "tb_bold", "tb_italic", "tb_underline", "tb_strike",
+        "tb_bulletlist", "tb_numberedlist", "tb_indent", "tb_outdent",
+        "tb_alignleft", "tb_aligncenter", "tb_alignright", "tb_color"
+    };
+
+    /// <summary>Fallback font families used when system font enumeration yields nothing (e.g. headless environments).</summary>
+    private static readonly string[] ToolbarFontFallback =
+    {
+        "Arial", "Times New Roman", "Courier New", "Verdana", "Helvetica"
+    };
+
+    private static string[]? _cachedToolbarFontNames;
+
+    /// <summary>
+    /// Gets the font families offered in the toolbar font dropdown. Only fonts that are
+    /// actually installed on the system are listed (enumerated via <see cref="FontManager"/>),
+    /// so every entry the user can pick is guaranteed to render with its own typeface.
+    /// Falls back to a small default list when enumeration is unavailable.
+    /// </summary>
+    internal static string[] ToolbarFontNames => _cachedToolbarFontNames ??= BuildToolbarFontNames();
+
+    /// <summary>
+    /// Builds the toolbar font list from the installed system fonts.
+    /// </summary>
+    /// <returns>Alphabetically sorted array of installed font family names, or the fallback list when enumeration yields nothing.</returns>
+    private static string[] BuildToolbarFontNames()
+    {
+        try
+        {
+            var families = FontManager.GetFontFamilies();
+            if (families.Length > 0)
+                return families;
+        }
+        catch
+        {
+            // Fall through to the default list when font enumeration is unavailable.
+        }
+        return ToolbarFontFallback;
+    }
+
+    /// <summary>Font sizes (in points) offered in the toolbar size dropdown.</summary>
+    private static readonly string[] ToolbarFontSizes =
+    {
+        "8", "9", "10", "11", "12", "14", "16", "18", "20", "24", "28", "36"
+    };
+
+    /// <summary>Colors offered in the toolbar color picker popup.</summary>
+    private static readonly Color[] ToolbarColors =
+    {
+        Color.FromArgb(0, 0, 0), Color.FromArgb(255, 0, 0), Color.FromArgb(0, 128, 0), Color.FromArgb(0, 0, 255),
+        Color.FromArgb(255, 255, 0), Color.FromArgb(255, 165, 0), Color.FromArgb(255, 0, 255), Color.FromArgb(0, 255, 255),
+        Color.FromArgb(128, 128, 128), Color.FromArgb(255, 192, 203), Color.FromArgb(173, 216, 230), Color.FromArgb(255, 228, 181)
+    };
+
+    /// <summary>Identifies which toolbar popup is currently open.</summary>
+    private enum ToolbarPopupKind
+    {
+        /// <summary>The text color picker popup.</summary>
+        ToolbarPopupColor,
+        /// <summary>The font family dropdown popup.</summary>
+        ToolbarPopupFont,
+        /// <summary>The font size dropdown popup.</summary>
+        ToolbarPopupSize
+    }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="HtmlBox"/> class.
@@ -320,7 +401,12 @@ public class HtmlBox : Control
 
         int contentOffsetY = toolbarHeight;
 
-        if (_cachedLines == null) return;
+        if (_cachedLines == null)
+        {
+            if (toolbarHeight > 0)
+                RenderToolbarPopups(g, zoom, toolbarHeight);
+            return;
+        }
 
         _cursorScreenValid = false;
         int cursorFlat = _engine.CursorFlatIndex;
@@ -385,6 +471,10 @@ public class HtmlBox : Control
         PositionEndOfDocumentCursor(padding, cursorFlat);
 
         DrawCursor(g);
+
+        if (toolbarHeight > 0)
+            RenderToolbarPopups(g, zoom, toolbarHeight);
+
         base.Render(g);
     }
 
@@ -454,7 +544,12 @@ public class HtmlBox : Control
             && block.Content[run.ContentIndex] is HyperlinkRun;
         if (isLink) effectiveStyle |= FontStyle.Underline;
 
-        var font = new Font(tr.FontFamily, GetBlockFontSize(line.Block!.Type), effectiveStyle);
+        // Use the run's own font family and size so toolbar changes (fontName/fontSize) are
+        // actually rendered. The layout engine already measures with tr.FontFamily/tr.FontSize,
+        // so this keeps rendering consistent with the reserved space. Falls back to the block
+        // default size only when a run carries no explicit size.
+        float renderFontSize = tr.FontSize > 0 ? tr.FontSize : GetBlockFontSize(line.Block!.Type);
+        var font = new Font(tr.FontFamily, renderFontSize, effectiveStyle);
         var textColor = isLink ? Color.FromArgb(0, 0, 238)
             : (tr.ForeColor.Equals(Color.Empty) ? ForeColor : tr.ForeColor);
         var measured = Platform.Platform.MeasureText(run.DisplayText, font, zoom);
@@ -633,6 +728,16 @@ public class HtmlBox : Control
                 Invalidate();
                 return;
             }
+
+            // Click on (or outside) an open toolbar popup
+            if (ShowToolbar && (_toolbarColorPickerOpen || _toolbarFontPopupOpen || _toolbarSizePopupOpen))
+            {
+                bool popupConsumed = HandleToolbarPopupMouseDown(mouseArgs.X, mouseArgs.Y, zoom, toolbarHeight);
+                Invalidate();
+                if (popupConsumed)
+                    return;
+            }
+
             EnsureLayout(Width, zoom);
 
             int contentY = mouseArgs.Y - toolbarHeight;
@@ -719,20 +824,15 @@ public class HtmlBox : Control
             int toolbarHeight = ShowToolbar ? (int)(28 * zoom) : 0;
             if (ShowToolbar && mouseArgs.Y < toolbarHeight)
             {
-                int btnSize = (int)(22 * zoom);
-                int dropdownW = (int)(80 * zoom);
-                int btnY = (toolbarHeight - btnSize) / 2;
                 int hover = -1;
-                int curX = 4;
-                for (int i = 0; i < 13; i++)
+                for (int i = 0; i < ToolbarButtonCount; i++)
                 {
-                    int w = (i == 11 || i == 12) ? dropdownW : btnSize;
-                    if (mouseArgs.X >= curX && mouseArgs.X <= curX + w && mouseArgs.Y >= btnY && mouseArgs.Y <= btnY + btnSize)
+                    var r = GetToolbarButtonRect(i, zoom, toolbarHeight);
+                    if (mouseArgs.X >= r.X && mouseArgs.X <= r.Right && mouseArgs.Y >= r.Y && mouseArgs.Y <= r.Bottom)
                     {
                         hover = i;
                         break;
                     }
-                    curX += w + 2;
                 }
                 if (_toolbarHoverButton != hover)
                 {
@@ -740,6 +840,26 @@ public class HtmlBox : Control
                     Invalidate();
                 }
                 return;
+            }
+
+            // Pointer is below the toolbar: clear any stale button hover highlight
+            if (ShowToolbar && _toolbarHoverButton != -1)
+            {
+                _toolbarHoverButton = -1;
+                Invalidate();
+            }
+
+            // Hover feedback for an open toolbar popup (rendered above the content)
+            if (ShowToolbar && (_toolbarColorPickerOpen || _toolbarFontPopupOpen || _toolbarSizePopupOpen))
+            {
+                int popupHover = HitTestToolbarPopup(mouseArgs.X, mouseArgs.Y, zoom, toolbarHeight);
+                if (_toolbarPopupHover != popupHover)
+                {
+                    _toolbarPopupHover = popupHover;
+                    Invalidate();
+                }
+                if (popupHover >= 0)
+                    return;
             }
             if (_cachedLines != null)
             {
@@ -821,6 +941,39 @@ public class HtmlBox : Control
         
 
         base.OnMouseUp(e);
+    }
+
+    /// <summary>
+    /// Raises the MouseWheel event. When the font family popup is open and the cursor is
+    /// over it, the wheel scrolls the list so long lists of installed fonts stay navigable.
+    /// </summary>
+    /// <param name="e">A <see cref="MouseEventArgs"/> that contains the event data.</param>
+    protected internal override void OnMouseWheel(EventArgs e)
+    {
+        if (ShowToolbar && _toolbarFontPopupOpen && e is MouseEventArgs me)
+        {
+            float zoom = EffectiveZoom;
+            int toolbarHeight = (int)(28 * zoom);
+            var rect = GetToolbarPopupRect(ToolbarPopupKind.ToolbarPopupFont, zoom, toolbarHeight);
+            if (me.X >= rect.X && me.X <= rect.Right && me.Y >= rect.Y && me.Y <= rect.Bottom)
+            {
+                int steps = (int)Math.Round(me.Delta);
+                if (steps != 0)
+                {
+                    // Same sign convention as ScrollBarEngine.HandleMouseWheel: a positive
+                    // delta scrolls up (towards earlier entries). Scroll offset is kept in
+                    // base (unscaled) units and converted to pixels at render/hit-test time.
+                    int fullH = ToolbarPopupPadding * 2 + ToolbarFontNames.Length * ToolbarPopupItemHeight;
+                    int visibleH = (int)(rect.Height / zoom);
+                    int maxScroll = Math.Max(0, fullH - visibleH);
+                    _toolbarFontPopupScroll = Math.Clamp(
+                        _toolbarFontPopupScroll - steps * ToolbarPopupItemHeight * 3, 0, maxScroll);
+                    Invalidate();
+                }
+            }
+        }
+
+        base.OnMouseWheel(e);
     }
 
     /// <inheritdoc/>
@@ -1309,86 +1462,91 @@ public class HtmlBox : Control
     /// <param name="height">Toolbar height.</param>
     private void HandleToolbarMouseDown(int x, int y, float zoom, int height)
     {
-        int btnSize = (int)(22 * zoom);
-        int dropdownW = (int)(80 * zoom);
-        int btnY = (height - btnSize) / 2;
-        int curX = 4;
-        for (int i = 0; i < 13; i++)
+        for (int i = 0; i < ToolbarButtonCount; i++)
         {
-            int w = (i == 11 || i == 12) ? dropdownW : btnSize;
-            if (x >= curX && x <= curX + w && y >= btnY && y <= btnY + btnSize)
+            var r = GetToolbarButtonRect(i, zoom, height);
+            if (x >= r.X && x <= r.Right && y >= r.Y && y <= r.Bottom)
             {
-                HandleToolbarButton(i);
+                if (i < 11)
+                {
+                    _toolbarColorPickerOpen = false;
+                    _toolbarFontPopupOpen = false;
+                    _toolbarSizePopupOpen = false;
+                    _toolbarPopupHover = -1;
+                }
+                HandleToolbarButton(i, zoom);
                 return;
             }
-            curX += w + 2;
         }
-            // Check popups
-            if (_toolbarColorPickerOpen)
+        HandleToolbarPopupMouseDown(x, y, zoom, height);
+    }
+
+    /// <summary>
+    /// Handles mouse clicks inside an open toolbar popup (color, font or size).
+    /// </summary>
+    /// <param name="x">Mouse X coordinate.</param>
+    /// <param name="y">Mouse Y coordinate.</param>
+    /// <param name="zoom">Current zoom factor.</param>
+    /// <param name="height">Toolbar height.</param>
+    /// <returns><c>true</c> when the click was consumed by an open popup; <c>false</c> when no popup was open or the click landed outside all popups (open popups are then closed).</returns>
+    private bool HandleToolbarPopupMouseDown(int x, int y, float zoom, int height)
+    {
+        int pad = (int)(ToolbarPopupPadding * zoom);
+        if (_toolbarColorPickerOpen)
+        {
+            var popupRect = GetToolbarPopupRect(ToolbarPopupKind.ToolbarPopupColor, zoom, height);
+            if (x >= popupRect.X && x <= popupRect.Right && y >= popupRect.Y && y <= popupRect.Bottom)
             {
-                int popupW = 120;
-                int popupH = 4 * 22;
-                int px = 4 + 10 * btnSize;
-                int py = height;
-                if (x >= px && x <= px + popupW && y >= py && y <= py + popupH)
+                int cell = (int)(ToolbarColorCellSize * zoom);
+                int col = (x - popupRect.X - pad) / cell;
+                int row = (y - popupRect.Y - pad) / cell;
+                int colIndex = row * ToolbarColorColumns + col;
+                if (col >= 0 && col < ToolbarColorColumns && row >= 0 && colIndex < ToolbarColors.Length)
                 {
-                    int relX = x - px - 4;
-                    int relY = y - py - 4;
-                    int colIndex = (relY / 26) * 4 + (relX / 26);
-                    if (colIndex >= 0 && colIndex < 12)
-                    {
-                        _toolbarColorPickerIndex = colIndex;
-                        _toolbarColorPickerOpen = false;
-                        ApplyFormat("backColor", GetToolbarColor(colIndex));
-                        Invalidate();
-                        return;
-                    }
+                    _toolbarColorPickerIndex = colIndex;
+                    _toolbarColorPickerOpen = false;
+                    ApplyFormat("foreColor", GetToolbarColor(colIndex));
                 }
+                return true;
             }
-            if (_toolbarFontPopupOpen)
+        }
+        else if (_toolbarFontPopupOpen)
+        {
+            var popupRect = GetToolbarPopupRect(ToolbarPopupKind.ToolbarPopupFont, zoom, height);
+            if (x >= popupRect.X && x <= popupRect.Right && y >= popupRect.Y && y <= popupRect.Bottom)
             {
-                int popupW = 150;
-                int popupH = 120;
-                int px = 4 + 11 * btnSize;
-                int py = height;
-                if (x >= px && x <= px + popupW && y >= py && y <= py + popupH)
-                {
-                    int relY = y - py - 4;
-                    int idx = relY / 18;
-                    string[] fonts = { "Arial", "Times New Roman", "Courier New", "Verdana", "Helvetica" };
-                    if (idx >= 0 && idx < fonts.Length)
-                    {
-                        ApplyFormat("fontFamily", fonts[idx]);
-                        _toolbarFontPopupOpen = false;
-                        Invalidate();
-                        return;
-                    }
-                }
+                int itemH = (int)(ToolbarPopupItemHeight * zoom);
+                int scroll = (int)(_toolbarFontPopupScroll * zoom);
+                int idx = (y - popupRect.Y - pad + scroll) / itemH;
+                if (idx >= 0 && idx < ToolbarFontNames.Length)
+                    ApplyFormat("fontName", ToolbarFontNames[idx]);
+                _toolbarFontPopupOpen = false;
+                return true;
             }
-            if (_toolbarSizePopupOpen)
+        }
+        else if (_toolbarSizePopupOpen)
+        {
+            var popupRect = GetToolbarPopupRect(ToolbarPopupKind.ToolbarPopupSize, zoom, height);
+            if (x >= popupRect.X && x <= popupRect.Right && y >= popupRect.Y && y <= popupRect.Bottom)
             {
-                int popupW = 80;
-                int popupH = 150;
-                int px = 4 + 12 * btnSize;
-                int py = height;
-                if (x >= px && x <= px + popupW && y >= py && y <= py + popupH)
-                {
-                    int relY = y - py - 4;
-                    int idx = relY / 18;
-                    string[] sizes = { "8", "9", "10", "11", "12", "14", "16", "18", "20", "24", "28", "36" };
-                    if (idx >= 0 && idx < sizes.Length)
-                    {
-                        ApplyFormat("fontSize", sizes[idx]);
-                        _toolbarSizePopupOpen = false;
-                        Invalidate();
-                        return;
-                    }
-                }
+                int itemW = (int)(ToolbarSizeItemWidth * zoom);
+                int itemH = (int)(ToolbarPopupItemHeight * zoom);
+                int col = (x - popupRect.X - pad) / itemW;
+                int row = (y - popupRect.Y - pad) / itemH;
+                int idx = row * ToolbarSizeColumns + col;
+                if (col >= 0 && col < ToolbarSizeColumns && row >= 0 && idx < ToolbarFontSizes.Length)
+                    ApplyFormat("fontSize", ToolbarFontSizes[idx]);
+                _toolbarSizePopupOpen = false;
+                return true;
             }
-        // Click outside popups closes them
+        }
+
+        // Click outside an open popup closes all popups
         _toolbarColorPickerOpen = false;
         _toolbarFontPopupOpen = false;
         _toolbarSizePopupOpen = false;
+        _toolbarPopupHover = -1;
+        return false;
     }
 
     /// <summary>
@@ -1398,42 +1556,267 @@ public class HtmlBox : Control
     /// <returns>Hex color string.</returns>
     private string GetToolbarColor(int index)
     {
-        var colors = new[] {
-            Color.FromArgb(0,0,0), Color.FromArgb(255,0,0), Color.FromArgb(0,128,0), Color.FromArgb(0,0,255),
-            Color.FromArgb(255,255,0), Color.FromArgb(255,165,0), Color.FromArgb(255,0,255), Color.FromArgb(0,255,255),
-            Color.FromArgb(128,128,128), Color.FromArgb(255,192,203), Color.FromArgb(173,216,230), Color.FromArgb(255,228,181)
-        };
-        var c = colors[index];
+        var c = ToolbarColors[index];
         return $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+    }
+
+    /// <summary>
+    /// Returns the rendered width of the toolbar item with the given id at the specified zoom.
+    /// </summary>
+    /// <param name="id">Toolbar button identifier.</param>
+    /// <param name="zoom">Current zoom factor.</param>
+    /// <returns>Item width in pixels.</returns>
+    private static int ToolbarItemWidth(int id, float zoom)
+    {
+        int baseWidth = id switch
+        {
+            12 => 110,   // font family dropdown
+            13 => 56,    // font size dropdown
+            _ => 22      // icon buttons
+        };
+        return (int)(baseWidth * zoom);
+    }
+
+    /// <summary>
+    /// Returns the gap (in pixels) that follows the toolbar item with the given id.
+    /// Group separators (after strikethrough, outdent, right-align and color) get a wider gap.
+    /// </summary>
+    /// <param name="id">Toolbar button identifier.</param>
+    /// <param name="zoom">Current zoom factor.</param>
+    /// <returns>Gap width in pixels.</returns>
+    private static int ToolbarGapAfter(int id, float zoom)
+    {
+        int baseGap = id is 3 or 7 or 10 or 11 ? 8 : 2;
+        return (int)(baseGap * zoom);
+    }
+
+    /// <summary>
+    /// Returns the x-coordinate of the left edge of the toolbar item with the given id.
+    /// </summary>
+    /// <param name="id">Toolbar button identifier.</param>
+    /// <param name="zoom">Current zoom factor.</param>
+    /// <returns>X coordinate in pixels.</returns>
+    private int GetToolbarButtonX(int id, float zoom)
+    {
+        int x = (int)(4 * zoom);
+        for (int i = 0; i < id; i++)
+            x += ToolbarItemWidth(i, zoom) + ToolbarGapAfter(i, zoom);
+        return x;
+    }
+
+    /// <summary>
+    /// Returns the bounding rectangle of the toolbar item with the given id.
+    /// </summary>
+    /// <param name="id">Toolbar button identifier.</param>
+    /// <param name="zoom">Current zoom factor.</param>
+    /// <param name="height">Toolbar height.</param>
+    /// <returns>The item rectangle.</returns>
+    private Rectangle GetToolbarButtonRect(int id, float zoom, int height)
+    {
+        int btnSize = (int)(22 * zoom);
+        int y = (height - btnSize) / 2;
+        return new Rectangle(GetToolbarButtonX(id, zoom), y, ToolbarItemWidth(id, zoom), btnSize);
+    }
+
+    /// <summary>
+    /// Returns the bounding rectangle of the specified toolbar popup, positioned below its trigger button
+    /// and clamped so it stays within the control horizontally.
+    /// </summary>
+    /// <param name="kind">The popup to measure.</param>
+    /// <param name="zoom">Current zoom factor.</param>
+    /// <param name="height">Toolbar height (the popup's top edge).</param>
+    /// <returns>The popup rectangle.</returns>
+    private Rectangle GetToolbarPopupRect(ToolbarPopupKind kind, float zoom, int height)
+    {
+        int triggerId = kind switch
+        {
+            ToolbarPopupKind.ToolbarPopupColor => 11,
+            ToolbarPopupKind.ToolbarPopupFont => 12,
+            _ => 13
+        };
+        var triggerRect = GetToolbarButtonRect(triggerId, zoom, height);
+        int pad = (int)(ToolbarPopupPadding * zoom);
+        int w, h;
+        switch (kind)
+        {
+            case ToolbarPopupKind.ToolbarPopupColor:
+                {
+                    int colorRows = (ToolbarColors.Length + ToolbarColorColumns - 1) / ToolbarColorColumns;
+                    int cell = (int)(ToolbarColorCellSize * zoom);
+                    w = pad * 2 + ToolbarColorColumns * cell;
+                    h = pad * 2 + colorRows * cell;
+                    break;
+                }
+            case ToolbarPopupKind.ToolbarPopupFont:
+                {
+                    w = (int)(150 * zoom);
+                    int itemH = (int)(ToolbarPopupItemHeight * zoom);
+                    int fullH = pad * 2 + ToolbarFontNames.Length * itemH;
+                    // Keep the popup inside the control; long lists of installed fonts
+                    // are navigated with the mouse wheel (see OnMouseWheel).
+                    int maxH = Math.Max(itemH * 3, Height - height - (int)(4 * zoom));
+                    h = Math.Min(fullH, maxH);
+                    break;
+                }
+            default:
+                {
+                    int itemW = (int)(ToolbarSizeItemWidth * zoom);
+                    int sizeRows = (ToolbarFontSizes.Length + ToolbarSizeColumns - 1) / ToolbarSizeColumns;
+                    w = pad * 2 + ToolbarSizeColumns * itemW;
+                    h = pad * 2 + sizeRows * (int)(ToolbarPopupItemHeight * zoom);
+                    break;
+                }
+        }
+
+        int x = triggerRect.X;
+        if (x + w > Width)
+            x = Math.Max(0, Width - w);
+
+        return new Rectangle(x, height, w, h);
+    }
+
+    /// <summary>
+    /// Loads (and caches) the toolbar SVG icon for the given button id.
+    /// </summary>
+    /// <param name="id">Toolbar button identifier (0-11).</param>
+    /// <returns>The loaded icon, or <c>null</c> when the id has no icon or loading failed.</returns>
+    private SvgImage? ToolbarIcon(int id)
+    {
+        if (id < 0 || id >= ToolbarIconFiles.Length)
+            return null;
+        _toolbarIcons ??= new Dictionary<string, SvgImage?>(StringComparer.Ordinal);
+        var fileName = ToolbarIconFiles[id];
+        if (!_toolbarIcons.TryGetValue(fileName, out var icon))
+        {
+            icon = SvgImage.FromSvgResource($"OldSchoolForms.Ui.Resources.Icons.Toolbar.{fileName}.svg", 16);
+            _toolbarIcons[fileName] = icon;
+        }
+        return icon;
+    }
+
+    /// <summary>
+    /// Determines which item of the currently open toolbar popup (if any) is under the given point.
+    /// </summary>
+    /// <param name="x">Mouse X coordinate.</param>
+    /// <param name="y">Mouse Y coordinate.</param>
+    /// <param name="zoom">Current zoom factor.</param>
+    /// <param name="height">Toolbar height.</param>
+    /// <returns>The hovered color/font/size index, or -1 when no popup item is hovered.</returns>
+    private int HitTestToolbarPopup(int x, int y, float zoom, int height)
+    {
+        int pad = (int)(ToolbarPopupPadding * zoom);
+        if (_toolbarColorPickerOpen)
+        {
+            var rect = GetToolbarPopupRect(ToolbarPopupKind.ToolbarPopupColor, zoom, height);
+            if (x >= rect.X && x <= rect.Right && y >= rect.Y && y <= rect.Bottom)
+            {
+                int cell = (int)(ToolbarColorCellSize * zoom);
+                int col = (x - rect.X - pad) / cell;
+                int row = (y - rect.Y - pad) / cell;
+                int rows = (ToolbarColors.Length + ToolbarColorColumns - 1) / ToolbarColorColumns;
+                if (col >= 0 && col < ToolbarColorColumns && row >= 0 && row < rows)
+                    return row * ToolbarColorColumns + col;
+            }
+        }
+        else if (_toolbarFontPopupOpen)
+        {
+            var rect = GetToolbarPopupRect(ToolbarPopupKind.ToolbarPopupFont, zoom, height);
+            if (x >= rect.X && x <= rect.Right && y >= rect.Y && y <= rect.Bottom)
+            {
+                int itemH = (int)(ToolbarPopupItemHeight * zoom);
+                int scroll = (int)(_toolbarFontPopupScroll * zoom);
+                int idx = (y - rect.Y - pad + scroll) / itemH;
+                if (idx >= 0 && idx < ToolbarFontNames.Length)
+                    return idx;
+            }
+        }
+        else if (_toolbarSizePopupOpen)
+        {
+            var rect = GetToolbarPopupRect(ToolbarPopupKind.ToolbarPopupSize, zoom, height);
+            if (x >= rect.X && x <= rect.Right && y >= rect.Y && y <= rect.Bottom)
+            {
+                int itemW = (int)(ToolbarSizeItemWidth * zoom);
+                int itemH = (int)(ToolbarPopupItemHeight * zoom);
+                int col = (x - rect.X - pad) / itemW;
+                int row = (y - rect.Y - pad) / itemH;
+                int rows = (ToolbarFontSizes.Length + ToolbarSizeColumns - 1) / ToolbarSizeColumns;
+                if (col >= 0 && col < ToolbarSizeColumns && row >= 0 && row < rows)
+                    return row * ToolbarSizeColumns + col;
+            }
+        }
+        return -1;
     }
 
     /// <summary>
     /// Handles toolbar button clicks.
     /// </summary>
     /// <param name="id">Button identifier.</param>
-    private void HandleToolbarButton(int id)
+    /// <param name="zoom">Current zoom factor.</param>
+    private void HandleToolbarButton(int id, float zoom)
     {
         switch (id)
         {
             case 0: ApplyFormat("bold"); break;
             case 1: ApplyFormat("italic"); break;
             case 2: ApplyFormat("underline"); break;
-            case 3: ApplyFormat("strike"); break;
-            case 4: ApplyFormat("align", "left"); break;
-            case 5: ApplyFormat("align", "center"); break;
-            case 6: ApplyFormat("align", "right"); break;
-            case 7: ApplyFormat("indent"); break;
-            case 8: ApplyFormat("outdent"); break;
-            case 9: _toolbarColorPickerOpen = !_toolbarColorPickerOpen; _toolbarFontPopupOpen = false; _toolbarSizePopupOpen = false; break;
-            case 10: _toolbarColorPickerOpen = !_toolbarColorPickerOpen; _toolbarFontPopupOpen = false; _toolbarSizePopupOpen = false; break;
-            case 11: _toolbarFontPopupOpen = !_toolbarFontPopupOpen; _toolbarColorPickerOpen = false; _toolbarSizePopupOpen = false; break;
-            case 12: _toolbarSizePopupOpen = !_toolbarSizePopupOpen; _toolbarColorPickerOpen = false; _toolbarFontPopupOpen = false; break;
+            case 3: ApplyFormat("strikethrough"); break;
+            case 4: ApplyFormat("insertUnorderedList"); break;
+            case 5: ApplyFormat("insertOrderedList"); break;
+            case 6: ApplyFormat("indent"); break;
+            case 7: ApplyFormat("outdent"); break;
+            case 8: ApplyFormat("align", "left"); break;
+            case 9: ApplyFormat("align", "center"); break;
+            case 10: ApplyFormat("align", "right"); break;
+            case 11:
+                _toolbarColorPickerOpen = !_toolbarColorPickerOpen;
+                _toolbarFontPopupOpen = false;
+                _toolbarSizePopupOpen = false;
+                _toolbarPopupHover = -1;
+                break;
+            case 12:
+                _toolbarFontPopupOpen = !_toolbarFontPopupOpen;
+                _toolbarColorPickerOpen = false;
+                _toolbarSizePopupOpen = false;
+                _toolbarPopupHover = -1;
+                if (_toolbarFontPopupOpen)
+                    ScrollFontPopupToCurrent(zoom);
+                break;
+            case 13:
+                _toolbarSizePopupOpen = !_toolbarSizePopupOpen;
+                _toolbarColorPickerOpen = false;
+                _toolbarFontPopupOpen = false;
+                _toolbarPopupHover = -1;
+                break;
         }
+    }
+
+    /// <summary>
+    /// Scrolls the font family popup so that the font family currently active at the
+    /// cursor is visible when the popup opens.
+    /// </summary>
+    /// <param name="zoom">Current zoom factor.</param>
+    private void ScrollFontPopupToCurrent(float zoom)
+    {
+        _toolbarFontPopupScroll = 0;
+        int toolbarHeight = ShowToolbar ? (int)(28 * zoom) : 0;
+        var rect = GetToolbarPopupRect(ToolbarPopupKind.ToolbarPopupFont, zoom, toolbarHeight);
+        int visibleH = (int)(rect.Height / zoom);
+        int current = Array.IndexOf(ToolbarFontNames, _engine.GetFontFamilyAtCursor());
+        if (current < 0)
+            return;
+        int visibleItems = Math.Max(1, visibleH / ToolbarPopupItemHeight);
+        int target = Math.Max(0, current - visibleItems / 2);
+        int fullH = ToolbarPopupPadding * 2 + ToolbarFontNames.Length * ToolbarPopupItemHeight;
+        int maxScroll = Math.Max(0, fullH - visibleH);
+        _toolbarFontPopupScroll = Math.Min(target * ToolbarPopupItemHeight, maxScroll);
     }
 
     /// <summary>
     /// Renders the internal formatting toolbar.
     /// </summary>
+    /// <param name="g">Target graphics.</param>
+    /// <param name="zoom">Current zoom factor.</param>
+    /// <param name="height">Toolbar height.</param>
     private void RenderToolbar(Graphics g, float zoom, int height)
     {
         var theme = ThemeManager.CurrentTheme;
@@ -1441,172 +1824,192 @@ public class HtmlBox : Control
         g.DrawLine(theme.MenuSeparator, 0, height - 1, Width, height - 1);
 
         int btnSize = (int)(22 * zoom);
-        int dropdownW = (int)(80 * zoom);
-        int y = (height - btnSize) / 2;
-        int x = 4;
+        int btnY = (height - btnSize) / 2;
+        int iconPx = (int)(14 * zoom);
+        string currentFontName = _engine.GetFontFamilyAtCursor();
+        string currentSizeText = _engine.GetFontSizeAtCursor().ToString("0.#");
 
-        void DrawCenteredText(string text, Font font, Rectangle rect)
+        for (int id = 0; id < ToolbarButtonCount; id++)
         {
-            var sz = g.MeasureString(text, font, zoom);
-            int tx = rect.X + (rect.Width - sz.width) / 2;
-            int ty = rect.Y + (rect.Height - sz.height) / 2;
-            g.DrawString(text, font, theme.ControlText, tx, ty);
-        }
+            var rect = new Rectangle(GetToolbarButtonX(id, zoom), btnY, ToolbarItemWidth(id, zoom), btnSize);
 
-        void DrawButton(int id, int w, Action<Graphics, Rectangle> draw)
-        {
-            var rect = new Rectangle(x, y, w, btnSize);
-            var isHover = _toolbarHoverButton == id;
-            if (isHover)
-                g.FillRectangle(Color.FromArgb(220, 220, 220), rect.X, rect.Y, rect.Width, rect.Height);
-            g.DrawRectangle(theme.MenuSeparator, rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
-            draw(g, rect);
-            x += w + 2;
-        }
+            // Theme-aware hover highlight (replaces the previous hard-coded gray)
+            if (_toolbarHoverButton == id)
+                g.FillRectangle(theme.HoverHighlight, rect.X, rect.Y, rect.Width, rect.Height);
 
-        void DrawDropdown(int id, string label)
-        {
-            var rect = new Rectangle(x, y, dropdownW, btnSize);
-            var isHover = _toolbarHoverButton == id;
-            if (isHover)
-                g.FillRectangle(Color.FromArgb(220, 220, 220), rect.X, rect.Y, rect.Width, rect.Height);
-            g.DrawRectangle(theme.MenuSeparator, rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
-            var f = new Font("Arial", 9, FontStyle.Regular);
-            DrawCenteredText(label, f, rect);
-            // Arrow on right
-            int arrowSize = (int)(6 * zoom);
-            int ax = rect.X + rect.Width - arrowSize - 8;
-            int ay = rect.Y + (btnSize - arrowSize) / 2;
-            g.DrawLine(theme.ControlText, ax, ay + arrowSize, ax + arrowSize, ay + arrowSize);
-            g.DrawLine(theme.ControlText, ax + arrowSize, ay + arrowSize, ax + arrowSize / 2, ay);
-            g.DrawLine(theme.ControlText, ax + arrowSize / 2, ay, ax, ay + arrowSize);
-            x += dropdownW + 2;
-        }
-
-        // Icons - centered and refined
-        var fontBase = new Font("Arial", 9, FontStyle.Regular);
-        DrawButton(0, btnSize, (gr, r) => { var ff = new Font("Arial", 10, FontStyle.Bold); DrawCenteredText("B", ff, r); });
-        DrawButton(1, btnSize, (gr, r) => { var ff = new Font("Arial", 10, FontStyle.Italic); DrawCenteredText("I", ff, r); });
-        DrawButton(2, btnSize, (gr, r) => { var ff = new Font("Arial", 10, FontStyle.Underline); DrawCenteredText("U", ff, r); });
-        DrawButton(3, btnSize, (gr, r) => { var ff = new Font("Arial", 10, FontStyle.Strikeout); DrawCenteredText("S", ff, r); });
-        // Bullet list
-        DrawButton(4, btnSize, (gr, r) => {
-            int cy = r.Y + r.Height / 2;
-            g.DrawString("•", fontBase, theme.ControlText, r.X + 4, r.Y + 3);
-            g.DrawLine(theme.ControlText, r.X + 12, cy - 3, r.X + r.Width - 4, cy - 3);
-            g.DrawLine(theme.ControlText, r.X + 12, cy, r.X + r.Width - 4, cy);
-            g.DrawLine(theme.ControlText, r.X + 12, cy + 3, r.X + r.Width - 4, cy + 3);
-        });
-        // Numbered list
-        DrawButton(5, btnSize, (gr, r) => {
-            int cy = r.Y + r.Height / 2;
-            g.DrawString("1.", fontBase, theme.ControlText, r.X + 4, r.Y + 3);
-            g.DrawLine(theme.ControlText, r.X + 18, cy - 3, r.X + r.Width - 4, cy - 3);
-            g.DrawLine(theme.ControlText, r.X + 18, cy, r.X + r.Width - 4, cy);
-            g.DrawLine(theme.ControlText, r.X + 18, cy + 3, r.X + r.Width - 4, cy + 3);
-        });
-        // Indent
-        DrawButton(6, btnSize, (gr, r) => {
-            int cx = r.X + r.Width / 2;
-            int cy = r.Y + r.Height / 2;
-            g.DrawLine(theme.ControlText, cx - 6, cy, cx + 4, cy);
-            g.DrawLine(theme.ControlText, cx - 6, cy - 3, cx - 6, cy + 3);
-            g.DrawLine(theme.ControlText, cx + 4, cy - 3, cx + 4, cy + 3);
-        });
-        // Outdent
-        DrawButton(7, btnSize, (gr, r) => {
-            int cx = r.X + r.Width / 2;
-            int cy = r.Y + r.Height / 2;
-            g.DrawLine(theme.ControlText, cx - 4, cy, cx + 6, cy);
-            g.DrawLine(theme.ControlText, cx - 4, cy - 3, cx - 4, cy + 3);
-            g.DrawLine(theme.ControlText, cx + 6, cy - 3, cx + 6, cy + 3);
-        });
-        // Left align
-        DrawButton(8, btnSize, (gr, r) => {
-            int y0 = r.Y + 6;
-            for (int i = 0; i < 3; i++)
-                g.DrawLine(theme.ControlText, r.X + 4, y0 + i * 4, r.X + r.Width - 4, y0 + i * 4);
-        });
-        // Center align
-        DrawButton(9, btnSize, (gr, r) => {
-            int y0 = r.Y + 6;
-            for (int i = 0; i < 3; i++) {
-                int w = r.Width - 16;
-                g.DrawLine(theme.ControlText, r.X + 8, y0 + i * 4, r.X + 8 + w, y0 + i * 4);
+            if (id <= 10)
+            {
+                // Formatting icon buttons (bold, italic, underline, strike, lists, indent, align)
+                var icon = ToolbarIcon(id);
+                if (icon != null)
+                {
+                    int ix = rect.X + (rect.Width - iconPx) / 2;
+                    int iy = rect.Y + (btnSize - iconPx) / 2;
+                    g.DrawImage(icon, ix, iy, iconPx, iconPx);
+                }
             }
-        });
-        // Right align
-        DrawButton(10, btnSize, (gr, r) => {
-            int y0 = r.Y + 6;
-            for (int i = 0; i < 3; i++) {
-                int w = r.Width - 16;
-                g.DrawLine(theme.ControlText, r.X + 4, y0 + i * 4, r.X + 4 + w, y0 + i * 4);
+            else if (id == 11)
+            {
+                // Color button: icon plus a bar reflecting the currently picked color
+                var icon = ToolbarIcon(id);
+                if (icon != null)
+                {
+                    int ix = rect.X + (rect.Width - iconPx) / 2;
+                    int iy = rect.Y + (btnSize - iconPx) / 2 - (int)(2 * zoom);
+                    g.DrawImage(icon, ix, iy, iconPx, iconPx);
+                }
+                if (_toolbarColorPickerIndex >= 0 && _toolbarColorPickerIndex < ToolbarColors.Length)
+                {
+                    int barH = Math.Max(1, (int)(2 * zoom));
+                    int barW = rect.Width - (int)(10 * zoom);
+                    g.FillRectangle(ToolbarColors[_toolbarColorPickerIndex], rect.X + (rect.Width - barW) / 2, rect.Bottom - barH - (int)(2 * zoom), barW, barH);
+                }
             }
-        });
-        // Dropdowns
-        DrawDropdown(11, LangRes.GetString("HtmlBox_Toolbar_FontFamily"));
-        DrawDropdown(12, LangRes.GetString("HtmlBox_Toolbar_FontSize"));
+            else
+            {
+                // Dropdown buttons (12 = font, 13 = size) show the current selection
+                RenderToolbarDropdown(g, theme, rect, id, currentFontName, currentSizeText, zoom, btnSize);
+            }
 
-        // Color picker popup
+            // Button border
+            g.DrawRectangle(theme.MenuSeparator, rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
+
+            // Group separator after strikethrough (3), outdent (7), right align (10) and color (11)
+            if (id is 3 or 7 or 10 or 11)
+            {
+                int sx = rect.Right + ToolbarGapAfter(id, zoom) / 2;
+                g.DrawLine(theme.MenuSeparator, sx, btnY + 3, sx, btnY + btnSize - 3);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Renders a toolbar dropdown button (font family or font size) showing the current selection and a down arrow.
+    /// </summary>
+    /// <param name="g">Target graphics.</param>
+    /// <param name="theme">The active theme.</param>
+    /// <param name="rect">The dropdown button rectangle.</param>
+    /// <param name="id">Toolbar button identifier (12 = font, 13 = size).</param>
+    /// <param name="currentFontName">The font family at the cursor.</param>
+    /// <param name="currentSizeText">The formatted font size at the cursor.</param>
+    /// <param name="zoom">Current zoom factor.</param>
+    /// <param name="btnSize">The button size in pixels.</param>
+    private void RenderToolbarDropdown(Graphics g, Theme theme, Rectangle rect, int id, string currentFontName, string currentSizeText, float zoom, int btnSize)
+    {
+        int pad = (int)(6 * zoom);
+        int arrowSize = (int)(6 * zoom);
+        int textW = rect.Width - pad * 2 - arrowSize - (int)(6 * zoom);
+
+        string text = id == 12 ? currentFontName : currentSizeText;
+        var textFont = id == 12 && !string.IsNullOrEmpty(currentFontName)
+            ? new Font(currentFontName, 9, FontStyle.Regular)
+            : new Font("Arial", 9, FontStyle.Regular);
+
+        var sz = g.MeasureString(text, textFont, zoom);
+        if (sz.width > textW)
+        {
+            // Truncate with an ellipsis so the label never overflows the dropdown
+            string t = text;
+            while (t.Length > 1 && g.MeasureString(t + "...", textFont, zoom).width > textW)
+                t = t.Substring(0, t.Length - 1);
+            text = t + "...";
+            sz = g.MeasureString(text, textFont, zoom);
+        }
+
+        int tx = rect.X + pad;
+        int ty = rect.Y + (btnSize - sz.height) / 2;
+        g.DrawString(text, textFont, theme.ControlText, tx, ty);
+
+        // Down arrow (chevron) on the right
+        int ax = rect.Right - pad - arrowSize;
+        int ay = rect.Y + (btnSize - arrowSize) / 2;
+        g.DrawLine(theme.ControlText, ax, ay + arrowSize / 3, ax + arrowSize / 2, ay + 2 * arrowSize / 3);
+        g.DrawLine(theme.ControlText, ax + arrowSize / 2, ay + 2 * arrowSize / 3, ax + arrowSize, ay + arrowSize / 3);
+    }
+
+    /// <summary>
+    /// Renders the open toolbar popup (color picker, font list or size list) on top of the content.
+    /// The popup is clipped to the control bounds so it never bleeds onto sibling controls, and sized
+    /// to fit all of its entries so nothing overflows the popup edges.
+    /// </summary>
+    /// <param name="g">Target graphics.</param>
+    /// <param name="zoom">Current zoom factor.</param>
+    /// <param name="height">Toolbar height.</param>
+    private void RenderToolbarPopups(Graphics g, float zoom, int height)
+    {
+        var theme = ThemeManager.CurrentTheme;
+        int pad = (int)(ToolbarPopupPadding * zoom);
+
+        g.SetClip(new Rectangle(0, 0, Width, Height));
+
         if (_toolbarColorPickerOpen)
         {
-            int popupW = 120;
-            int popupH = 4 * 22;
-            int px = 4 + 10 * btnSize;
-            int py = height;
-            g.FillRectangle(theme.ControlBackground, px, py, popupW, popupH);
-            g.DrawRectangle(theme.MenuSeparator, px, py, popupW, popupH);
-            var colors = new[] {
-                Color.FromArgb(0,0,0), Color.FromArgb(255,0,0), Color.FromArgb(0,128,0), Color.FromArgb(0,0,255),
-                Color.FromArgb(255,255,0), Color.FromArgb(255,165,0), Color.FromArgb(255,0,255), Color.FromArgb(0,255,255),
-                Color.FromArgb(128,128,128), Color.FromArgb(255,192,203), Color.FromArgb(173,216,230), Color.FromArgb(255,228,181)
-            };
-            for (int i = 0; i < colors.Length; i++)
+            var rect = GetToolbarPopupRect(ToolbarPopupKind.ToolbarPopupColor, zoom, height);
+            g.FillRectangle(theme.ControlBackground, rect.X, rect.Y, rect.Width, rect.Height);
+            g.DrawRectangle(theme.MenuSeparator, rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
+
+            int cell = (int)(ToolbarColorCellSize * zoom);
+            int swatch = cell - (int)(6 * zoom);
+            int hoverPad = (int)(2 * zoom);
+            for (int i = 0; i < ToolbarColors.Length; i++)
             {
-                int cx = px + 4 + (i % 4) * 26;
-                int cy = py + 4 + (i / 4) * 26;
-                g.FillRectangle(colors[i], cx, cy, 20, 20);
-                g.DrawRectangle(theme.MenuSeparator, cx, cy, 20, 20);
+                int col = i % ToolbarColorColumns;
+                int row = i / ToolbarColorColumns;
+                int cx = rect.X + pad + col * cell;
+                int cy = rect.Y + pad + row * cell;
+                if (_toolbarPopupHover == i)
+                    g.FillRectangle(theme.HoverHighlight, cx - hoverPad, cy - hoverPad, swatch + hoverPad * 2, swatch + hoverPad * 2);
+                g.FillRectangle(ToolbarColors[i], cx, cy, swatch, swatch);
+                g.DrawRectangle(theme.MenuSeparator, cx, cy, swatch, swatch);
+            }
+        }
+        else if (_toolbarFontPopupOpen)
+        {
+            var rect = GetToolbarPopupRect(ToolbarPopupKind.ToolbarPopupFont, zoom, height);
+            g.FillRectangle(theme.ControlBackground, rect.X, rect.Y, rect.Width, rect.Height);
+            g.DrawRectangle(theme.MenuSeparator, rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
+
+            int itemH = (int)(ToolbarPopupItemHeight * zoom);
+            int scroll = (int)(_toolbarFontPopupScroll * zoom);
+            // Clip to the popup interior so scrolled-out items never bleed over the border.
+            g.SetClip(new Rectangle(rect.X + 1, rect.Y + 1, rect.Width - 2, rect.Height - 2));
+            for (int i = 0; i < ToolbarFontNames.Length; i++)
+            {
+                int iy = rect.Y + pad + i * itemH - scroll;
+                if (iy + itemH < rect.Y || iy > rect.Bottom)
+                    continue;
+                if (_toolbarPopupHover == i)
+                    g.FillRectangle(theme.HoverHighlight, rect.X + 1, iy, rect.Width - 2, itemH);
+                // Render each font name in its own typeface (WYSIWYG)
+                var itemFont = new Font(ToolbarFontNames[i], 9, FontStyle.Regular);
+                var sz = g.MeasureString(ToolbarFontNames[i], itemFont, zoom);
+                g.DrawString(ToolbarFontNames[i], itemFont, theme.ControlText, rect.X + pad, iy + (itemH - sz.height) / 2);
+            }
+            g.ResetClip();
+        }
+        else if (_toolbarSizePopupOpen)
+        {
+            var rect = GetToolbarPopupRect(ToolbarPopupKind.ToolbarPopupSize, zoom, height);
+            g.FillRectangle(theme.ControlBackground, rect.X, rect.Y, rect.Width, rect.Height);
+            g.DrawRectangle(theme.MenuSeparator, rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
+
+            int itemW = (int)(ToolbarSizeItemWidth * zoom);
+            int itemH = (int)(ToolbarPopupItemHeight * zoom);
+            var font = new Font("Arial", 9, FontStyle.Regular);
+            for (int i = 0; i < ToolbarFontSizes.Length; i++)
+            {
+                int col = i % ToolbarSizeColumns;
+                int row = i / ToolbarSizeColumns;
+                int cx = rect.X + pad + col * itemW;
+                int cy = rect.Y + pad + row * itemH;
+                if (_toolbarPopupHover == i)
+                    g.FillRectangle(theme.HoverHighlight, cx, cy, itemW, itemH);
+                var sz = g.MeasureString(ToolbarFontSizes[i], font, zoom);
+                g.DrawString(ToolbarFontSizes[i], font, theme.ControlText, cx + (itemW - sz.width) / 2, cy + (itemH - sz.height) / 2);
             }
         }
 
-        // Font popup
-        if (_toolbarFontPopupOpen)
-        {
-            int popupW = 150;
-            int popupH = 120;
-            int px = 4 + 11 * btnSize;
-            int py = height;
-            g.FillRectangle(theme.ControlBackground, px, py, popupW, popupH);
-            g.DrawRectangle(theme.MenuSeparator, px, py, popupW, popupH);
-            var fonts = new[] { "Arial", "Times New Roman", "Courier New", "Verdana", "Helvetica" };
-            var font = new Font("Arial", 9, FontStyle.Regular);
-            int fy = py + 4;
-            foreach (var f in fonts)
-            {
-                g.DrawString(f, font, theme.ControlText, px + 4, fy);
-                fy += 18;
-            }
-        }
-
-        // Size popup
-        if (_toolbarSizePopupOpen)
-        {
-            int popupW = 80;
-            int popupH = 150;
-            int px = 4 + 12 * btnSize;
-            int py = height;
-            g.FillRectangle(theme.ControlBackground, px, py, popupW, popupH);
-            g.DrawRectangle(theme.MenuSeparator, px, py, popupW, popupH);
-            var sizes = new[] { "8", "9", "10", "11", "12", "14", "16", "18", "20", "24", "28", "36" };
-            var font = new Font("Arial", 9, FontStyle.Regular);
-            int sy = py + 4;
-            foreach (var s in sizes)
-            {
-                g.DrawString(s, font, theme.ControlText, px + 4, sy);
-                sy += 18;
-            }
-        }
+        g.ResetClip();
     }
 }
 
