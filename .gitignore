@@ -1,2 +1,5 @@
 **bin
 **obj
+
+# Rider/ReSharper user-specific solution settings (local IDE state)
+*.DotSettings.user
